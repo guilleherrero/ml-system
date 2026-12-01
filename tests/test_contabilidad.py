@@ -1619,6 +1619,14 @@ def test_impuestos_devengados():
     check(com_de(date(2026, 11, 1), date(2026, 11, 30)) == -300
           and com_de(date(2026, 12, 1), date(2026, 12, 31)) == 0,
           'la comisión cae en el mes de su venta, no en el de la factura')
+    sin_fact = mov('v4', datetime(2026, 11, 25), 1000, 'VTA_ML')
+    sin_fact['comision'] = 150
+    with webdb.session_scope() as s:
+        cont.upsert_movimiento(s, sin_fact, cont.cargar_reglas(s))
+    r = cont.resumen(date(2026, 11, 1), date(2026, 11, 30), c)
+    check(sum(x['total'] for x in r['por_rubro'] if x['codigo'] == 'COM_ML') == -450
+          and any('sin comisión facturada' in a['texto'] for a in r['advertencias']),
+          'venta sin comisión facturada: se estima con el sale_fee de la orden (v3 ya facturada no)')
 
 
 def main():

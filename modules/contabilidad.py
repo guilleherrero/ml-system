@@ -786,6 +786,9 @@ def resumen(desde: date, hasta: date, cuenta_alias: str = None,
         filas = q.all()
         devengo = _impuestos_devengados(s, desde, hasta, cuenta_alias)
         filas += devengo['filas']
+        com_pend = _comisiones_sin_facturar(s, desde, hasta, cuenta_alias)
+        filas += com_pend['filas']
+        devengo['avisos'] += com_pend['avisos']
 
         por_rubro = {}
         por_mes = OrderedDict((p, {'resultado': Decimal('0'),
@@ -1006,6 +1009,55 @@ def _impuestos_devengados(s, desde: date, hasta: date, cuenta_alias: str = None)
                         'del último período y se reemplazan por el real al importarlo.'),
         })
     return {'filas': filas, 'avisos': avisos, 'estimado': float(estimado)}
+
+
+def _comisiones_sin_facturar(s, desde: date, hasta: date, cuenta_alias: str = None) -> dict:
+    """
+    Ventas que ML todavía no facturó (la comisión llega días después, a
+    veces en el mes siguiente). Sin esto el mes en curso parece más rentable
+    de lo que es: en nov 2026 había 0,70 cargos de comisión por venta contra
+    1,13 de los meses cerrados.
+
+    Se estima con el `sale_fee` que trae la propia orden (columna `comision`
+    de la venta), que es lo que ML va a cobrar. Cuando llega el cargo real,
+    la venta deja de entrar acá.
+    """
+    com = s.query(Rubro).filter_by(codigo='COM_ML').one_or_none()
+    vta_id = rubro_id_por_codigo(s, 'VTA_ML')
+    if com is None or vta_id is None:
+        return {'filas': [], 'avisos': []}
+    facturada = aliased(Movimiento)
+    anio_sql, mes_sql = _mes_de_fecha()
+    q = (s.query(anio_sql, mes_sql, func.sum(Movimiento.comision), func.count(Movimiento.id))
+         .filter(Movimiento.origen == ORIGEN_ML_ORDER)
+         .filter(Movimiento.rubro_id == vta_id)
+         .filter(Movimiento.computable == True)  # noqa: E712
+         .filter(Movimiento.comision > 0)
+         .filter(Movimiento.fecha >= datetime.combine(desde, datetime.min.time()))
+         .filter(Movimiento.fecha <= datetime.combine(hasta, datetime.max.time()))
+         .filter(~s.query(facturada.id)
+                 .filter(facturada.origen == ORIGEN_ML_BILLING)
+                 .filter(facturada.cuenta_alias == Movimiento.cuenta_alias)
+                 .filter(facturada.order_id == Movimiento.external_id)
+                 .filter(facturada.rubro_id == com.id)
+                 .exists())
+         .group_by(anio_sql, mes_sql))
+    if cuenta_alias:
+        q = q.filter(Movimiento.cuenta_alias == cuenta_alias)
+    filas, total, ventas = [], Decimal('0'), 0
+    for a, m, monto, cant in q.all():
+        monto = -Decimal(str(monto or 0))
+        total += monto
+        ventas += cant
+        filas.append((int(a), int(m), com.codigo, com.nombre, com.tipo, com.grupo,
+                      com.afecta_resultado, com.ambito, com.orden, monto, 0))
+    avisos = []
+    if total:
+        avisos.append({'nivel': 'info', 'texto': (
+            f'{ventas} ventas todavía sin comisión facturada por ML: se estiman '
+            + f'${-total:,.0f}'.replace(',', '.')
+            + ' con la comisión que informa cada orden. Se reemplaza por el cargo real cuando ML lo factura.')})
+    return {'filas': filas, 'avisos': avisos}
 
 
 def _advertencias(totales: dict, cant_sin_clasif: int,
