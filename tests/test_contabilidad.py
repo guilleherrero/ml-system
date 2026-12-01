@@ -1623,6 +1623,17 @@ def test_flex_y_retenciones_mp():
           'las retenciones de IIBB que descuenta MP entran como impuesto (las comisiones no)')
 
 
+def test_envio_del_comprador_separado():
+    seccion('Envío pagado por el comprador separado de la venta')
+    orden = dict(ORDEN, id=777, total_amount=28900.0, paid_amount=35890.0)
+    filas = imp._normalizar_orden(orden, ALIAS)
+    venta = [f for f in filas if f['subtipo'] == 'VENTA'][0]
+    envio = [f for f in filas if f['subtipo'] == 'ENVIO_COMPRADOR']
+    check(venta['monto'] == Decimal('28900.0') and len(envio) == 1
+          and envio[0]['monto'] == Decimal('6990.0') and envio[0]['rubro_sugerido'] == 'ENVIO_COBRADO',
+          'la venta queda en el producto y el envío del comprador va aparte')
+
+
 def test_claves_periodo_billing():
     seccion('Períodos de facturación de ML (cierre el 10)')
     from modules.contabilidad_import import _claves_periodo as k
@@ -1727,6 +1738,7 @@ def main():
     test_impuestos_devengados()
     test_meta_ads_es_de_otro_negocio()
     test_flex_y_retenciones_mp()
+    test_envio_del_comprador_separado()
 
     print('\n' + '═' * 70)
     print(f'PASARON: {len(PASADOS)}    FALLARON: {len(FALLOS)}')

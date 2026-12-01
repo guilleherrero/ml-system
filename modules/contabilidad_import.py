@@ -1053,10 +1053,16 @@ def _normalizar_orden(orden: dict, alias: str) -> list:
     item_id = primer_item.get('id')
     cantidad = sum(int(i.get('quantity') or 0) for i in items) or None
 
-    # En caja pura el ingreso es lo que efectivamente pagó el comprador
+    # Lo que pagó el comprador = producto (total_amount) + el envío cuando lo
+    # paga él (Flex a cargo del comprador: 28.900 + 6.990 = 35.890 en la orden
+    # del 25/11). El envío se separa para que "Ventas" sea solo producto.
     pagado = _dec(orden.get('paid_amount'))
     total = _dec(orden.get('total_amount')) or Decimal('0')
     monto = pagado if pagado is not None else total
+    envio_cobrado = Decimal('0')
+    if pagado is not None and total and pagado > total:
+        envio_cobrado = pagado - total
+        monto = total
 
     # marketplace_fee viene informado por ML; se guarda como referencia, el
     # cargo real se contabiliza desde billing para no duplicarlo.
@@ -1092,6 +1098,23 @@ def _normalizar_orden(orden: dict, alias: str) -> list:
         'nota_revision': (f'Orden en estado {estado}: no suma al resultado'
                           if not computable else None),
     })
+
+    if envio_cobrado:
+        out.append({
+            'cuenta_alias': alias,
+            'origen': ORIGEN_ML_ORDER,
+            'external_id': f'{order_id}-envio',
+            'fecha': fecha,
+            'concepto': f'Envío cobrado al comprador — {titulo}'[:300],
+            'subtipo': 'ENVIO_COMPRADOR',
+            'monto': envio_cobrado,
+            'moneda': moneda,
+            'estado': estado,
+            'computable': computable,
+            'order_id': order_id,
+            'item_id': item_id,
+            'rubro_sugerido': 'ENVIO_COBRADO' if computable else 'CANCEL',
+        })
 
     # Retenciones impositivas informadas en los pagos de la orden
     for pago in (orden.get('payments') or []):
