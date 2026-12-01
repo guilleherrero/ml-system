@@ -815,7 +815,9 @@ def resumen(desde: date, hasta: date, cuenta_alias: str = None,
         por_rubro = {}
         por_mes = OrderedDict((p, {'resultado': Decimal('0'),
                                    'ingresos': Decimal('0'),
-                                   'egresos': Decimal('0')})
+                                   'egresos': Decimal('0'),
+                                   'ventas': Decimal('0'),
+                                   'costos': Decimal('0')})
                               for p in _rango_periodos(desde, hasta))
         totales = {
             'ingresos': Decimal('0'), 'costos': Decimal('0'),
@@ -853,6 +855,12 @@ def resumen(desde: date, hasta: date, cuenta_alias: str = None,
             elif tipo == TIPO_NEUTRO:
                 totales['traspasos'] += total
 
+            if afecta and mes in por_mes:
+                if tipo == TIPO_COSTO:
+                    por_mes[mes]['costos'] += total
+                if codigo in ('VTA_ML', 'VTA_OTRO'):
+                    por_mes[mes]['ventas'] += total
+
             if afecta:
                 if tipo == TIPO_INGRESO:
                     totales['ingresos'] += total
@@ -884,6 +892,14 @@ def resumen(desde: date, hasta: date, cuenta_alias: str = None,
                                if c in ('VTA_ML', 'VTA_OTRO')), Decimal('0'))
         base = ventas_producto or totales['ingresos']
         margen_pct = (float(totales['resultado'] / base * 100) if base else None)
+        # ROI: lo que deja cada peso puesto en mercadería (ganancia ÷ CMV)
+        roi_pct = (float(totales['resultado'] / -totales['costos'] * 100)
+                   if totales['costos'] and incluir_costos else None)
+        for vals in por_mes.values():
+            vals['margen'] = (vals['resultado'] / vals['ventas'] * 100
+                              if vals['ventas'] else None)
+            vals['roi'] = (vals['resultado'] / -vals['costos'] * 100
+                           if vals['costos'] and incluir_costos else None)
 
         return {
             'desde': desde.isoformat(),
@@ -894,6 +910,7 @@ def resumen(desde: date, hasta: date, cuenta_alias: str = None,
             'alcance': 'operatoria_ml' if solo_operatoria else 'todo',
             'totales': {k: float(v) for k, v in totales.items()},
             'margen_pct': margen_pct,
+            'roi_pct': roi_pct,
             'ventas_producto': float(ventas_producto),
             # Orden de lectura de un estado de resultados (Ingresos, Costos,
             # Plataforma, Impuestos, Operativos, y los neutros al final), no
@@ -903,7 +920,8 @@ def resumen(desde: date, hasta: date, cuenta_alias: str = None,
                 key=lambda r: (r['orden'], -abs(r['total'])),
             ),
             'por_mes': [
-                {'periodo': p, **{k: float(v) for k, v in vals.items()}}
+                {'periodo': p, **{k: (float(v) if v is not None else None)
+                                  for k, v in vals.items()}}
                 for p, vals in por_mes.items()
             ],
             'pendientes_de_clasificar': cant_sin_clasif,

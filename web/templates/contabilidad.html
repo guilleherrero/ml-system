@@ -94,6 +94,13 @@
         · margen {{ '%.1f'|format(resumen.margen_pct) }}% sobre ventas de producto
         {% endif %}
       </div>
+      {% if resumen.roi_pct is not none %}
+      <div class="mt-2" title="Ganancia ÷ lo que pagaste por la mercadería vendida">
+        <span class="cont-sub">ROI sobre mercadería</span>
+        <strong style="font-size:var(--text-h3)">{{ '%.0f'|format(resumen.roi_pct) }}%</strong>
+        <span class="cont-sub">· por cada $100 de mercadería volvieron ${{ '%.0f'|format(100 + resumen.roi_pct) }}</span>
+      </div>
+      {% endif %}
     </div>
   </div>
   <div class="col-12 col-lg-8">
@@ -145,6 +152,23 @@
   <div class="p-3">
     {% if resumen.por_mes and resumen.totales.ingresos %}
     <div style="height:260px"><canvas id="graficoMeses"></canvas></div>
+    {% if resumen.por_mes | length > 1 %}
+    <table class="table app-data-table mb-0 mt-3">
+      <thead><tr><th>Mes</th><th class="cont-num">Ventas</th><th class="cont-num">Ganancia</th>
+        <th class="cont-num">Margen</th><th class="cont-num">ROI</th></tr></thead>
+      <tbody>
+        {% for m in resumen.por_mes if m.ventas %}
+        <tr>
+          <td><a href="?mes={{ m.periodo }}&cuenta={{ cuenta_sel }}&vista={{ vista }}">{{ m.periodo }}</a></td>
+          <td class="cont-num">{{ m.ventas | pesos }}</td>
+          <td class="cont-num">{{ m.resultado | pesos }}</td>
+          <td class="cont-num">{% if m.margen is not none %}{{ '%.1f'|format(m.margen) }}%{% endif %}</td>
+          <td class="cont-num">{% if m.roi is not none %}{{ '%.0f'|format(m.roi) }}%{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
     {% else %}
     <div class="text-center py-4 cont-sub">
       <i class="bi bi-inbox" style="font-size:var(--icon-xl);color:var(--color-neutral-200)"></i>

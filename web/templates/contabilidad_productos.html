@@ -131,6 +131,10 @@
                 <ul class="mb-2">
                   {% for linea in f.diagnostico %}<li>{{ linea }}</li>{% endfor %}
                 </ul>
+                {% if f.roi is not none %}
+                <div class="mb-2">ROI <strong>{{ '%.0f'|format(f.roi) }}%</strong>
+                  <span class="cont-sub">· por cada $100 de mercadería volvieron ${{ '%.0f'|format(100 + f.roi) }}</span></div>
+                {% endif %}
                 <div class="cont-sub">
                   {% if f.precio_35 %}Precio para 35%: <strong>{{ f.precio_35 | pesos }}</strong> · {% endif %}
                   Publicidad máxima para 35%: <strong>{{ '%.1f'|format(f.ads_max_pct or 0) }}%</strong>

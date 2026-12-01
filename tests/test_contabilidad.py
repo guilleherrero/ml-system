@@ -1626,10 +1626,17 @@ def test_flex_y_retenciones_mp():
         cont.upsert_movimiento(s, {'cuenta_alias': c, 'origen': ORIGEN_MP_PAYMENT, 'external_id': 'sw1',
                                    'fecha': datetime(2026, 11, 22), 'monto': -20000, 'concepto': 'Render.com',
                                    'rubro_sugerido': 'SOFTWARE'}, cont.cargar_reglas(s))
+        cont.upsert_movimiento(s, {'cuenta_alias': c, 'origen': ORIGEN_CMV, 'external_id': 'cmv-f2',
+                                   'fecha': datetime(2026, 11, 20), 'monto': -5000, 'concepto': 'CMV f2',
+                                   'order_id': 'f2', 'rubro_sugerido': 'CMV'}, cont.cargar_reglas(s))
     op = cont.resumen(date(2026, 11, 1), date(2026, 11, 30), c)
     todo = cont.resumen(date(2026, 11, 1), date(2026, 11, 30), c, solo_operatoria=False)
     check(op['totales']['resultado'] - todo['totales']['resultado'] == 20000,
           'la operatoria ML no incluye gastos de MP ajenos a vender (software)')
+    cmv_op = -op['totales']['costos']
+    check(cmv_op > 0 and abs(op['roi_pct'] - op['totales']['resultado'] / cmv_op * 100) < 0.01
+          and op['por_mes'][0]['roi'] is not None,
+          'el resumen trae el ROI del período y de cada mes (ganancia ÷ mercadería)', str(op['roi_pct']))
 
     from modules import contabilidad_productos as cp
     pp = cp.margen_por_producto(date(2026, 11, 1), date(2026, 11, 30), c, ads_por_item={})
