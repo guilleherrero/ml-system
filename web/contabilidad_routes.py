@@ -584,6 +584,65 @@ def cierre_periodo():
     )
 
 
+def _ads_por_item(alias: str, desde: date, hasta: date) -> dict:
+    """Gasto de Product Ads de cada publicación en el rango (API de ML).
+    Vacío si no se puede leer: la pantalla reparte entonces por ventas."""
+    try:
+        from core.account_manager import AccountManager
+        from modules import meli_ads_engine as eng
+        client = AccountManager().get_client(alias)
+        token = client.account.access_token
+        r = eng._ads_get('/advertising/advertisers', token,
+                         params={'product_id': 'PADS'}, api_version='1')
+        advs = ((r['data'] or {}).get('advertisers') or []) if r['ok'] else []
+        if not advs:
+            return {}
+        a = advs[0]
+        base = (f"/marketplace/advertising/{a.get('site_id') or 'MLA'}"
+                f"/advertisers/{a.get('advertiser_id')}/product_ads")
+        anuncios, _ = eng._mkt_paginado(f'{base}/ads/search', token, {
+            'date_from': desde.isoformat(), 'date_to': hasta.isoformat(), 'metrics': 'cost'})
+        out = {}
+        for ad in anuncios:
+            iid = str(ad.get('item_id') or '')
+            out[iid] = out.get(iid, 0.0) + float((ad.get('metrics') or {}).get('cost') or 0)
+        return out
+    except Exception:
+        return {}
+
+
+def _margen_calculadora(alias: str) -> dict:
+    """Margen de la calculadora de cada publicación (análisis diario)."""
+    try:
+        import os
+        from core.db_storage import db_load
+        seguro = str(alias).replace(' ', '_').replace('/', '-')
+        ruta = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            'data', f'stock_{seguro}.json')
+        snap = db_load(ruta) or {}
+        return {str(it.get('id')): it.get('margen_pct') for it in (snap.get('items') or [])
+                if it.get('id') and it.get('margen_pct') is not None}
+    except Exception:
+        return {}
+
+
+@bp.route('/productos')
+def productos():
+    from modules import contabilidad_productos as cp
+    desde, hasta = _rango_pedido()
+    cuenta = request.args.get('cuenta') or None
+    aliases = [cuenta] if cuenta else cont.listar_cuentas()
+    ads, calc = {}, {}
+    for al in aliases:
+        for k, v in _ads_por_item(al, desde, hasta).items():
+            ads[k] = ads.get(k, 0.0) + v
+        calc.update(_margen_calculadora(al))
+    datos = cp.margen_por_producto(desde, hasta, cuenta, ads_por_item=ads, margen_calc=calc)
+    return render_template('contabilidad_productos.html', datos=datos,
+                           desde=desde.isoformat(), hasta=hasta.isoformat(),
+                           cuenta_sel=cuenta or '', **_ctx_base())
+
+
 @bp.route('/api/resumen')
 def api_resumen():
     """Resumen en JSON — alimenta el gráfico y sirve para el MCP."""

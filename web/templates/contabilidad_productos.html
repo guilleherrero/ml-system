@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% set tema_listo = true %}
+{% block title %} — Margen por producto{% endblock %}
+
+{% block content %}
+{% include "_contabilidad_estilos.html" %}
+
+{% set activa = "productos" %}
+{% set subtitulo = "Lo que deja cada producto de verdad: venta por venta, con publicidad, cadete Flex e impuestos reales." %}
+{% include "_contabilidad_tabs.html" %}
+
+{% set _m = desde[:7] %}{% set _y = _m[:4]|int %}{% set _mm = _m[5:]|int %}
+<form method="get" class="cont-filtros">
+  <div>
+    <label for="mes">Mes</label>
+    <div class="d-flex gap-1">
+      <a class="app-btn app-btn-secondary" title="Mes anterior"
+         href="?mes={{ '%04d-%02d'|format(_y - 1 if _mm == 1 else _y, 12 if _mm == 1 else _mm - 1) }}&cuenta={{ cuenta_sel }}"><i class="bi bi-chevron-left"></i></a>
+      <input type="month" id="mes" value="{{ _m }}"
+             onchange="location.search='?mes='+this.value+'&cuenta={{ cuenta_sel }}'">
+      <a class="app-btn app-btn-secondary" title="Mes siguiente"
+         href="?mes={{ '%04d-%02d'|format(_y + 1 if _mm == 12 else _y, 1 if _mm == 12 else _mm + 1) }}&cuenta={{ cuenta_sel }}"><i class="bi bi-chevron-right"></i></a>
+    </div>
+  </div>
+</form>
+
+{% set t = datos.total %}
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><div class="app-card p-3">
+    <div class="cont-sub">Margen antes de publicidad</div>
+    <div class="num" style="font-size:var(--text-h3)">{{ '%.1f'|format(t.margen_antes_ads or 0) }}%</div>
+  </div></div>
+  <div class="col-6 col-lg-3"><div class="app-card p-3">
+    <div class="cont-sub">Publicidad sobre ventas</div>
+    <div class="num" style="font-size:var(--text-h3)">{{ '%.1f'|format(t.ads_pct or 0) }}%</div>
+  </div></div>
+  <div class="col-6 col-lg-3"><div class="app-card p-3">
+    <div class="cont-sub">Margen real</div>
+    <div class="num" style="font-size:var(--text-h3)">{{ '%.1f'|format(t.margen or 0) }}%</div>
+  </div></div>
+  <div class="col-6 col-lg-3"><div class="app-card p-3">
+    <div class="cont-sub">Ganancia del mes</div>
+    <div class="num" style="font-size:var(--text-h3)">{{ t.ganancia | pesos }}</div>
+  </div></div>
+</div>
+
+<div class="cont-sub mb-2">
+  <i class="bi bi-info-circle"></i>
+  Publicidad {{ datos.ads_fuente }} · impuestos de ML a la tasa real del mes ({{ '%.1f'|format(datos.tasa_impuestos_ml) }}% de lo vendido) más las retenciones de MP de cada cobro ·
+  bonificación Flex repartida entre las ventas Flex a tu cargo.
+  {% for a in datos.advertencias if a.nivel != 'critico' %} {{ a.texto }}{% endfor %}
+</div>
+
+<div class="app-card mb-3">
+  <div class="table-responsive">
+    <table class="table app-data-table mb-0">
+      <thead>
+        <tr>
+          <th>Producto</th>
+          <th class="cont-num">Unid.</th>
+          <th class="cont-num">Ventas</th>
+          <th class="cont-num">Mercadería</th>
+          <th class="cont-num">Cargos ML</th>
+          <th class="cont-num">Envíos y Flex</th>
+          <th class="cont-num">Impuestos</th>
+          <th class="cont-num">Antes de publicidad</th>
+          <th class="cont-num">Publicidad</th>
+          <th class="cont-num">Ganancia</th>
+          <th class="cont-num">Margen real</th>
+          <th class="cont-num" title="Margen que da hoy la calculadora para esta publicación">Calculadora</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in datos.filas %}
+        <tr>
+          <td>
+            {{ f.titulo[:60] }}
+            {% if f.item_id %}<div class="cont-sub">{{ f.item_id }}{% if f.sin_costo %} · <span style="color:var(--color-critical-500)">sin costo cargado</span>{% endif %}</div>{% endif %}
+          </td>
+          <td class="cont-num">{{ f.unidades or '' }}</td>
+          <td class="cont-num">{{ f.ventas | pesos if f.ventas else '' }}</td>
+          <td class="cont-num">{{ f.cmv | pesos if f.cmv else '' }}</td>
+          <td class="cont-num">{{ f.cargos_ml | pesos if f.cargos_ml else '' }}</td>
+          <td class="cont-num">{{ f.envios | pesos if f.envios else '' }}</td>
+          <td class="cont-num">{{ f.impuestos | pesos if f.impuestos else '' }}</td>
+          <td class="cont-num">
+            {{ f.antes_ads | pesos }}
+            {% if f.margen_antes_ads is not none %}<div class="cont-sub">{{ '%.1f'|format(f.margen_antes_ads) }}%</div>{% endif %}
+          </td>
+          <td class="cont-num">
+            {{ f.ads | pesos if f.ads else '' }}
+            {% if f.ads_pct %}<div class="cont-sub">{{ '%.1f'|format(f.ads_pct) }}%</div>{% endif %}
+          </td>
+          <td class="cont-num"><strong>{{ f.ganancia | pesos }}</strong></td>
+          <td class="cont-num" style="{% if f.margen is not none and f.margen < 35 %}color:var(--color-critical-500){% endif %}">
+            {% if f.margen is not none %}<strong>{{ '%.1f'|format(f.margen) }}%</strong>{% endif %}
+          </td>
+          <td class="cont-num">{% if f.margen_calc is not none %}{{ '%.1f'|format(f.margen_calc) }}%{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr>
+          <th>Total</th>
+          <th class="cont-num">{{ t.unidades }}</th>
+          <th class="cont-num">{{ t.ventas | pesos }}</th>
+          <th class="cont-num">{{ t.cmv | pesos }}</th>
+          <th class="cont-num">{{ t.cargos_ml | pesos }}</th>
+          <th class="cont-num">{{ t.envios | pesos }}</th>
+          <th class="cont-num">{{ t.impuestos | pesos }}</th>
+          <th class="cont-num">{{ t.antes_ads | pesos }}</th>
+          <th class="cont-num">{{ t.ads | pesos }}</th>
+          <th class="cont-num">{{ t.ganancia | pesos }}</th>
+          <th class="cont-num">{{ '%.1f'|format(t.margen or 0) }}%</th>
+          <th></th>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</div>
+{% endblock %}

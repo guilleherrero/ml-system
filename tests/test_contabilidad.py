@@ -1631,6 +1631,15 @@ def test_flex_y_retenciones_mp():
     check(op['totales']['resultado'] - todo['totales']['resultado'] == 20000,
           'la operatoria ML no incluye gastos de MP ajenos a vender (software)')
 
+    from modules import contabilidad_productos as cp
+    pp = cp.margen_por_producto(date(2026, 11, 1), date(2026, 11, 30), c, ads_por_item={})
+    check(abs(sum(f['ganancia'] for f in pp['filas']) - op['totales']['resultado']) < 1,
+          'la suma por producto cierra exacta con la ganancia del resumen',
+          f"{sum(f['ganancia'] for f in pp['filas'])} vs {op['totales']['resultado']}")
+    flex = [f for f in pp['filas'] if f['item_id'] and f['unidades']]
+    check(len(flex) >= 1 and all(f['margen'] is not None for f in flex),
+          'cada producto con ventas tiene su margen real')
+
 
 def test_envio_del_comprador_separado():
     seccion('Envío pagado por el comprador separado de la venta')
