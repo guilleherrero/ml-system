@@ -13,7 +13,6 @@
   body { margin: 0; background: #e9ecef; color: var(--tinta);
          font: 10pt/1.45 system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
   .hoja { background: #fff; max-width: 210mm; margin: 24px auto; padding: 14mm; box-shadow: 0 2px 12px rgba(0,0,0,.12); }
-  @media print { body { background: #fff; } .hoja { margin: 0; padding: 0; box-shadow: none; max-width: none; } .acciones { display: none; } }
   .acciones { max-width: 210mm; margin: 16px auto 0; display: flex; gap: 8px; justify-content: flex-end; }
   .acciones button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid #c8ced6; background: #fff; cursor: pointer; }
   .acciones button.prim { background: var(--acento); color: #fff; border-color: var(--acento); }
@@ -50,14 +49,21 @@
   .pos { color: var(--pos); }
 
   .prod td { font-size: 8.5pt; }
-  .prod .tit { max-width: 72mm; }
-  .prod .mla { color: var(--suave); font-size: 7pt; }
+  .prod td { padding-top: 2.5px; padding-bottom: 2.5px; }
+  .prod .tit { max-width: 78mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prod .mla { color: var(--suave); font-size: 7pt; margin-left: 4px; }
   .prod tfoot td { font-weight: 700; border-top: 1px solid var(--tinta); border-bottom: none; }
   .bajo { color: var(--neg); font-weight: 600; }
 
   .notas { margin-top: 16px; font-size: 7.5pt; color: var(--suave); border-top: 1px solid var(--linea); padding-top: 8px; }
   .notas li { margin-bottom: 2px; }
   .salto { break-before: page; }
+  tfoot { display: table-row-group; }   /* el total, solo al final */
+  @media print {
+    body { background: #fff; }
+    .hoja { margin: 0; padding: 0; box-shadow: none; max-width: none; }
+    .acciones { display: none !important; }
+  }
 </style>
 </head>
 <body>
@@ -83,9 +89,9 @@
   <div class="kpis">
     <div class="kpi"><div class="l">Ventas de producto</div><div class="v">{{ er.base | pesos }}</div></div>
     <div class="kpi dest"><div class="l">Ganancia</div><div class="v">{{ er.ganancia | pesos }}</div></div>
-    <div class="kpi"><div class="l">Margen</div><div class="v">{{ '%.1f'|format(er.ganancia_pct or 0) }}%</div></div>
-    <div class="kpi"><div class="l">Publicidad s/ ventas</div><div class="v">{{ '%.1f'|format(prod.total.ads_pct or 0) }}%</div></div>
-    <div class="kpi"><div class="l">ROI s/ mercadería</div><div class="v">{{ '%.0f'|format(resumen.roi_pct or 0) }}%</div></div>
+    <div class="kpi"><div class="l">Margen</div><div class="v">{{ er.ganancia_pct | pct }}</div></div>
+    <div class="kpi"><div class="l">Publicidad s/ ventas</div><div class="v">{{ prod.total.ads_pct | pct }}</div></div>
+    <div class="kpi"><div class="l">ROI s/ mercadería</div><div class="v">{{ resumen.roi_pct | pct(0) }}</div></div>
   </div>
 
   <h2>Estado de resultados</h2>
@@ -96,11 +102,11 @@
       <tr class="bloque"><td colspan="3">{{ b.titulo }}</td></tr>
       {% for l in b.lineas %}
       <tr class="linea"><td>{{ l.nombre }}</td><td class="n">{{ l.monto | pesos }}</td>
-        <td class="n pct">{% if l.pct is not none %}{{ '%.1f'|format(l.pct) }}%{% endif %}</td></tr>
+        <td class="n pct">{% if l.pct is not none %}{{ l.pct | pct }}{% endif %}</td></tr>
       {% endfor %}
       {% if b.lineas | length > 1 %}
-      <tr class="subt"><td>Total {{ b.titulo | lower }}</td><td class="n">{{ b.total | pesos }}</td>
-        <td class="n pct">{% if b.pct is not none %}{{ '%.1f'|format(b.pct) }}%{% endif %}</td></tr>
+      <tr class="subt"><td>Subtotal</td><td class="n">{{ b.total | pesos }}</td>
+        <td class="n pct">{% if b.pct is not none %}{{ b.pct | pct }}{% endif %}</td></tr>
       {% endif %}
     {% endmacro %}
     {% set por = {} %}{% for b in er.bloques %}{% set _ = por.update({b.clave: b}) %}{% endfor %}
@@ -108,16 +114,16 @@
     {% if por.ingresos %}{{ bloque(por.ingresos) }}{% endif %}
     {% if por.mercaderia %}{{ bloque(por.mercaderia) }}{% endif %}
     <tr class="clave"><td>Margen bruto</td><td class="n">{{ er.margen_bruto | pesos }}</td>
-      <td class="n pct">{{ '%.1f'|format(er.margen_bruto_pct or 0) }}%</td></tr>
+      <td class="n pct">{{ er.margen_bruto_pct | pct }}</td></tr>
 
     {% for k in ('ml', 'logistica', 'impuestos', 'otros') %}{% if por[k] %}{{ bloque(por[k]) }}{% endif %}{% endfor %}
     <tr class="clave"><td>Ganancia antes de publicidad</td><td class="n">{{ er.antes_publicidad | pesos }}</td>
-      <td class="n pct">{{ '%.1f'|format(er.antes_publicidad_pct or 0) }}%</td></tr>
+      <td class="n pct">{{ er.antes_publicidad_pct | pct }}</td></tr>
 
     {% if por.publicidad %}{{ bloque(por.publicidad) }}{% endif %}
     <tr class="final"><td>Ganancia de la operatoria</td>
       <td class="n {{ 'neg' if er.ganancia < 0 }}">{{ er.ganancia | pesos }}</td>
-      <td class="n">{{ '%.1f'|format(er.ganancia_pct or 0) }}%</td></tr>
+      <td class="n">{{ er.ganancia_pct | pct }}</td></tr>
     </tbody>
   </table>
 
@@ -129,8 +135,8 @@
     <tbody>
       {% for m in meses %}
       <tr><td>{{ m.periodo }}</td><td class="n">{{ m.ventas | pesos }}</td><td class="n">{{ m.resultado | pesos }}</td>
-        <td class="n">{% if m.margen is not none %}{{ '%.1f'|format(m.margen) }}%{% endif %}</td>
-        <td class="n">{% if m.roi is not none %}{{ '%.0f'|format(m.roi) }}%{% endif %}</td></tr>
+        <td class="n">{% if m.margen is not none %}{{ m.margen | pct }}{% endif %}</td>
+        <td class="n">{% if m.roi is not none %}{{ m.roi | pct(0) }}{% endif %}</td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -147,14 +153,14 @@
     <tbody>
       {% for f in vendidos %}
       <tr>
-        <td class="tit">{{ f.titulo[:58] }}<div class="mla">{{ f.item_id }}{% if f.sin_costo %} · sin costo cargado{% endif %}</div></td>
+        <td class="tit" title="{{ f.titulo }}">{{ f.titulo[:52] }}<span class="mla">{{ f.item_id }}{% if f.sin_costo %} · sin costo{% endif %}</span></td>
         <td class="n">{{ f.unidades }}</td>
         <td class="n">{{ f.ventas | pesos }}</td>
-        <td class="n">{% if f.margen_antes_ads is not none %}{{ '%.1f'|format(f.margen_antes_ads) }}%{% endif %}</td>
-        <td class="n">{% if f.ads_pct %}{{ '%.1f'|format(f.ads_pct) }}%{% else %}—{% endif %}</td>
+        <td class="n">{% if f.margen_antes_ads is not none %}{{ f.margen_antes_ads | pct }}{% endif %}</td>
+        <td class="n">{% if f.ads_pct %}{{ f.ads_pct | pct }}{% else %}—{% endif %}</td>
         <td class="n {{ 'neg' if f.ganancia < 0 }}">{{ f.ganancia | pesos }}</td>
-        <td class="n {{ 'bajo' if f.margen is not none and f.margen < 35 }}">{% if f.margen is not none %}{{ '%.1f'|format(f.margen) }}%{% endif %}</td>
-        <td class="n">{% if f.roi is not none %}{{ '%.0f'|format(f.roi) }}%{% endif %}</td>
+        <td class="n {{ 'bajo' if f.margen is not none and f.margen < 35 }}">{% if f.margen is not none %}{{ f.margen | pct }}{% endif %}</td>
+        <td class="n">{% if f.roi is not none %}{{ f.roi | pct(0) }}{% endif %}</td>
       </tr>
       {% endfor %}
       {% if sueltas %}
@@ -164,11 +170,11 @@
     </tbody>
     <tfoot><tr>
       <td>Total</td><td class="n">{{ prod.total.unidades }}</td><td class="n">{{ prod.total.ventas | pesos }}</td>
-      <td class="n">{{ '%.1f'|format(prod.total.margen_antes_ads or 0) }}%</td>
-      <td class="n">{{ '%.1f'|format(prod.total.ads_pct or 0) }}%</td>
+      <td class="n">{{ prod.total.margen_antes_ads | pct }}</td>
+      <td class="n">{{ prod.total.ads_pct | pct }}</td>
       <td class="n">{{ prod.total.ganancia | pesos }}</td>
-      <td class="n">{{ '%.1f'|format(prod.total.margen or 0) }}%</td>
-      <td class="n">{{ '%.0f'|format(prod.total.roi or 0) }}%</td>
+      <td class="n">{{ prod.total.margen | pct }}</td>
+      <td class="n">{{ prod.total.roi | pct(0) }}</td>
     </tr></tfoot>
   </table>
   <div class="notas" style="margin-top:6px;border:none;padding:0">En rojo, los productos por debajo del 35% de margen objetivo.</div>

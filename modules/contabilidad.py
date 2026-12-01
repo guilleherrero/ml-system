@@ -1697,7 +1697,9 @@ def estado_resultados(res: dict) -> dict:
     usados, bloques = set(), []
     for clave, titulo, codigos in _BLOQUES_ER:
         lineas = [{'nombre': _NOMBRES_ER.get(r['codigo'], r['nombre']), 'monto': r['total'],
-                   'pct': pct(r['total'])} for r in rubros if r['codigo'] in codigos]
+                   'pct': pct(r['total'])}
+                  for r in sorted((r for r in rubros if r['codigo'] in codigos),
+                                  key=lambda r: codigos.index(r['codigo']))]
         usados.update(codigos)
         if lineas:
             tot = sum(l['monto'] for l in lineas)

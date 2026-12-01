@@ -52,6 +52,20 @@ def _filtro_pesos(valor, decimales=0):
     return f'-${txt}' if num < 0 else f'${txt}'
 
 
+@bp.app_template_filter('pct')
+def _filtro_pct(valor, decimales=1):
+    """Porcentaje a la argentina: 26,5%. Vacío si no hay valor."""
+    if valor is None:
+        return ''
+    try:
+        num = float(valor)
+    except (TypeError, ValueError):
+        return ''
+    if round(num, decimales) == 0:
+        num = 0.0          # sin '-0,0%'
+    return f'{num:.{decimales}f}'.replace('.', ',') + '%'
+
+
 @bp.app_template_filter('fecha_corta')
 def _filtro_fecha_corta(valor):
     if not valor:
