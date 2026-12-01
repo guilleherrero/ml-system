@@ -299,6 +299,13 @@ def test_direccion_mp():
           'pago sin payer.id pero cobrado por otro: sale plata', str(g['monto']))
     propio = imp._normalizar_pago_mp(dict(PAGO_VENTA_ML, collector_id=int(MI_ID),
                                           payer={'id': int(MI_ID)}, order=None), MI_ID, ALIAS)
+    env = imp._normalizar_pago_mp(dict(PAGO_VENTA_ML, description='marketplace_shipment',
+                                       order={'id': 48689705269, 'type': 'mercadolibre'}), MI_ID, ALIAS)
+    check(env['rubro_sugerido'] == 'ENVIO_COBRADO' and env['monto'] > 0,
+          'el envío que paga el comprador entra como ingreso, no como contrapartida')
+    tr = imp._normalizar_pago_mp(dict(PAGO_EDENOR, payer={}, collector_id=None,
+                                      collector={'id': 1727155897}), MI_ID, ALIAS)
+    check(tr.get('proveedor') == 'mp:1727155897', 'la transferencia guarda a quién se pagó')
     check(propio['rubro_sugerido'] == 'TRASPASO',
           'movimiento entre partes de la misma cuenta es traspaso')
     check(venta['monto'] == Decimal('60200.0'),

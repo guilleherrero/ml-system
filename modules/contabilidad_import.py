@@ -410,6 +410,21 @@ def _normalizar_pago_mp(pago: dict, mi_id: str, alias: str) -> dict:
         'nota_revision': signo_nota,
     }
 
+    # A quién le pagamos: MP no informa el nombre en las transferencias, solo
+    # el id de usuario. Se guarda para que una regla lo reconozca (ej. el
+    # cadete de Flex) por `proveedor`.
+    if soy_payer:
+        dest = (pago.get('collector') or {}).get('id') or pago.get('collector_id')
+        if dest:
+            datos['proveedor'] = f'mp:{dest}'
+
+    # Envío que paga el comprador: entra como ingreso. ML cobra el mismo
+    # envío aparte (CXD/CFF en facturación), así que neutralizarlo dejaba
+    # el cargo sin su contrapartida (venta del 30/11: -3.990 sin el +3.990).
+    if monto > 0 and str(pago.get('description') or '').strip() == 'marketplace_shipment':
+        datos['rubro_sugerido'] = 'ENVIO_COBRADO'
+        return datos
+
     # Plata que se mueve entre partes de la misma cuenta (partition_transfer:
     # reservas, "apartados"): ni entra ni sale.
     if soy_collector and payer_id == mi_id:
