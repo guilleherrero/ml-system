@@ -32,6 +32,7 @@ from web.models_contabilidad import (
     CostoProducto, Movimiento, Rubro,
 )
 from modules.contabilidad import (
+    cuentas_de,
     SUBTIPO_ML_RUBRO, rubro_de_subtipo, rubro_id_por_codigo,
 )
 
@@ -884,7 +885,7 @@ def conciliar_ml_mp(desde: date, hasta: date, cuenta_alias: str = None) -> dict:
 
         if cuenta_alias:
             q_ventas = q_ventas.filter(Movimiento.cuenta_alias == cuenta_alias)
-            q_cobros = q_cobros.filter(Movimiento.cuenta_alias == cuenta_alias)
+            q_cobros = q_cobros.filter(Movimiento.cuenta_alias.in_(cuentas_de(s, cuenta_alias)))
 
         ventas = {oid: {'monto': Decimal(str(m or 0)), 'concepto': c, 'fecha': f}
                   for oid, m, c, f in q_ventas.all()}

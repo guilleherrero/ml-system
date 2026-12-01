@@ -1671,6 +1671,25 @@ def test_envio_del_comprador_separado():
           'la venta queda en el producto y el envío del comprador va aparte')
 
 
+def test_filtro_cuenta_incluye_su_mp():
+    seccion('Filtrar por la cuenta de ML incluye su cuenta de Mercado Pago')
+    from web.models_contabilidad import CuentaMP
+    with webdb.session_scope() as s:
+        s.add(CuentaMP(alias='MP-Cuenta-X', ml_alias='CuentaX', activo=True))
+        reglas = cont.cargar_reglas(s)
+        cont.upsert_movimiento(s, {'cuenta_alias': 'CuentaX', 'origen': ORIGEN_ML_ORDER, 'external_id': 'x1',
+                                   'subtipo': 'VENTA', 'fecha': datetime(2026, 11, 5), 'monto': 10000,
+                                   'rubro_sugerido': 'VTA_ML'}, reglas)
+        cont.upsert_movimiento(s, {'cuenta_alias': 'MP-Cuenta-X', 'origen': ORIGEN_MP_PAYMENT, 'external_id': 'x2',
+                                   'fecha': datetime(2026, 11, 6), 'monto': 899, 'concepto': 'bonificaciones_flex_fc',
+                                   'rubro_sugerido': 'ENVIO_ML'}, reglas)
+    r = cont.resumen(date(2026, 11, 1), date(2026, 11, 30), 'CuentaX')
+    check(abs(r['totales']['resultado'] - 10899) < 0.01,
+          'elegir la cuenta de ML suma también lo de su MP (bonificación Flex)', str(r['totales']))
+    check('MP-Cuenta-X' not in cont.listar_cuentas(),
+          'la cuenta de MP asociada no aparece suelta en el filtro')
+
+
 def test_claves_periodo_billing():
     seccion('Períodos de facturación de ML (cierre el 10)')
     from modules.contabilidad_import import _claves_periodo as k
@@ -1776,6 +1795,7 @@ def main():
     test_meta_ads_es_de_otro_negocio()
     test_flex_y_retenciones_mp()
     test_envio_del_comprador_separado()
+    test_filtro_cuenta_incluye_su_mp()
 
     print('\n' + '═' * 70)
     print(f'PASARON: {len(PASADOS)}    FALLARON: {len(FALLOS)}')

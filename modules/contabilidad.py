@@ -796,7 +796,7 @@ def resumen(desde: date, hasta: date, cuenta_alias: str = None,
                        Rubro.tipo, Rubro.grupo, Rubro.afecta_resultado,
                        Rubro.ambito, Rubro.orden))
         if cuenta_alias:
-            q = q.filter(Movimiento.cuenta_alias == cuenta_alias)
+            q = q.filter(Movimiento.cuenta_alias.in_(cuentas_de(s, cuenta_alias)))
         if solo_operatoria:
             q = q.filter(or_(
                 Movimiento.origen.in_(ORIGENES_OPERATORIA),
@@ -978,7 +978,7 @@ def _impuestos_devengados(s, desde: date, hasta: date, cuenta_alias: str = None)
              .filter(Movimiento.fecha >= datetime.combine(d1, datetime.min.time()))
              .filter(Movimiento.fecha <= datetime.combine(d2, datetime.max.time())))
         if cuenta_alias:
-            q = q.filter(Movimiento.cuenta_alias == cuenta_alias)
+            q = q.filter(Movimiento.cuenta_alias.in_(cuentas_de(s, cuenta_alias)))
         if por_mes:
             return {(int(a), int(m)): Decimal(str(t or 0))
                     for a, m, t in q.group_by(anio_sql, mes_sql).all()}
@@ -993,7 +993,7 @@ def _impuestos_devengados(s, desde: date, hasta: date, cuenta_alias: str = None)
          .filter(Rubro.codigo.in_(IMPUESTOS_EN_BLOQUE))
          .group_by(Movimiento.periodo, Rubro.codigo))
     if cuenta_alias:
-        q = q.filter(Movimiento.cuenta_alias == cuenta_alias)
+        q = q.filter(Movimiento.cuenta_alias.in_(cuentas_de(s, cuenta_alias)))
     cobrado = {}
     for periodo, codigo, total, cant in q.all():
         cobrado.setdefault(periodo, {})[codigo] = (Decimal(str(total or 0)), cant)
@@ -1088,7 +1088,7 @@ def _comisiones_sin_facturar(s, desde: date, hasta: date, cuenta_alias: str = No
                  .exists())
          .group_by(anio_sql, mes_sql))
     if cuenta_alias:
-        q = q.filter(Movimiento.cuenta_alias == cuenta_alias)
+        q = q.filter(Movimiento.cuenta_alias.in_(cuentas_de(s, cuenta_alias)))
     filas, total, ventas = [], Decimal('0'), 0
     for a, m, monto, cant in q.all():
         monto = -Decimal(str(monto or 0))
@@ -1170,7 +1170,7 @@ def pendientes(cuenta_alias: str = None, limite: int = 200) -> list:
              .filter(Movimiento.computable == True)  # noqa: E712
              .order_by(Movimiento.fecha.desc()))
         if cuenta_alias:
-            q = q.filter(Movimiento.cuenta_alias == cuenta_alias)
+            q = q.filter(Movimiento.cuenta_alias.in_(cuentas_de(s, cuenta_alias)))
 
         return [{
             'id': m.id,
@@ -1268,7 +1268,7 @@ def listar_movimientos(desde: date = None, hasta: date = None,
         if hasta:
             q = q.filter(Movimiento.fecha <= datetime.combine(hasta, datetime.max.time()))
         if cuenta_alias:
-            q = q.filter(Movimiento.cuenta_alias == cuenta_alias)
+            q = q.filter(Movimiento.cuenta_alias.in_(cuentas_de(s, cuenta_alias)))
         if rubro_codigo:
             if rubro_codigo == RUBRO_SIN_CLASIFICAR:
                 sc = rubro_id_por_codigo(s, RUBRO_SIN_CLASIFICAR)
@@ -1338,11 +1338,29 @@ def listar_movimientos(desde: date = None, hasta: date = None,
         }
 
 
+def cuentas_de(session, cuenta_alias: str) -> list:
+    """
+    Los alias del libro que son de una misma cuenta: la de ML y su cuenta de
+    Mercado Pago asociada (los movimientos de MP se guardan con el alias de
+    MP). Filtrar solo por el de ML dejaba afuera la bonificación Flex, los
+    envíos cobrados por MP y las retenciones: nov 2026 daba $367k menos.
+    """
+    if not cuenta_alias:
+        return []
+    mp = [a for (a,) in session.query(CuentaMP.alias)
+          .filter(CuentaMP.ml_alias == cuenta_alias)]
+    return [cuenta_alias] + mp
+
+
 def listar_cuentas() -> list:
-    """Aliases con movimientos cargados, para los filtros por cuenta."""
+    """Cuentas para los filtros: las de ML. Una cuenta de MP asociada a una
+    de ML no aparece suelta (va junto con la suya)."""
     with session_scope() as s:
+        asociadas = {a for (a,) in s.query(CuentaMP.alias)
+                     .filter(CuentaMP.ml_alias != None)}  # noqa: E711
         return [a for (a,) in s.query(Movimiento.cuenta_alias)
-                .distinct().order_by(Movimiento.cuenta_alias).all()]
+                .distinct().order_by(Movimiento.cuenta_alias).all()
+                if a not in asociadas]
 
 
 def ultimas_importaciones(limite: int = 20) -> list:

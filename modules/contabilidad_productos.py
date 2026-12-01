@@ -116,7 +116,7 @@ def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
                      Movimiento.computable == True,  # noqa: E712
                      Movimiento.fecha >= d0, Movimiento.fecha <= d1))
         if cuenta_alias:
-            q = q.filter(Movimiento.cuenta_alias == cuenta_alias)
+            q = q.filter(Movimiento.cuenta_alias.in_(cont.cuentas_de(s, cuenta_alias)))
         ventas = q.all()
         orden_item = {v.external_id: v.item_id or '(sin item)' for v in ventas}
         # Los cobros de envío de MP traen el id del ENVÍO, no de la orden
