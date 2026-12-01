@@ -1636,6 +1636,10 @@ def test_flex_y_retenciones_mp():
     check(abs(sum(f['ganancia'] for f in pp['filas']) - op['totales']['resultado']) < 1,
           'la suma por producto cierra exacta con la ganancia del resumen',
           f"{sum(f['ganancia'] for f in pp['filas'])} vs {op['totales']['resultado']}")
+    check(all(f['impuestos'] <= 0 for f in pp['filas']) and
+          abs(sum(f['ganancia'] for f in pp['filas'] if not f['item_id'])) < 1,
+          'los impuestos por producto restan y no queda resto sin asignar en este caso',
+          str([(f['titulo'], f['impuestos'], f['ganancia']) for f in pp['filas']]))
     flex = [f for f in pp['filas'] if f['item_id'] and f['unidades']]
     check(len(flex) >= 1 and all(f['margen'] is not None for f in flex),
           'cada producto con ventas tiene su margen real')

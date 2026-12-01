@@ -130,7 +130,8 @@ def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
 
     filas = []
     for item, p in prod.items():
-        p['impuestos'] = -(tasa_imp * p['ventas']) + p['ret_mp']
+        # tasa_imp ya es negativa (impuestos del resumen vienen con signo)
+        p['impuestos'] = tasa_imp * p['ventas'] + p['ret_mp']
         p['bonif_flex'] = (bonif * flex_vendedor[item] / n_flex) if n_flex else D0
         if base_ads:
             p['ads'] = ads_total * ads_api.get(item, D0) / base_ads
@@ -179,7 +180,7 @@ def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
     total['ads_pct'] = -total['ads'] / v * 100 if v else None
     return {
         'filas': filas, 'total': total, 'ads_fuente': ads_fuente,
-        'tasa_impuestos_ml': float(tasa_imp * 100),
+        'tasa_impuestos_ml': float(-tasa_imp * 100),
         # Control: la suma por producto tiene que dar la ganancia del resumen
         'ganancia_resumen': res['totales']['resultado'],
         'advertencias': res['advertencias'],
