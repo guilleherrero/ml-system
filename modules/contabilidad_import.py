@@ -320,7 +320,9 @@ _RX_FACTURA_ML = re.compile(
     r'[^\n]{0,40}?mercado\s*(?:libre|pago)'
     r'|mercado\s*(?:libre|pago)[^\n]{0,40}?'
     r'(?:factura|resumen|liquidaci[oó]n|cargos?|d[eé]bito\s+autom[aá]tico)'
-    r'|mercadolibre\s*s\.?r\.?l',
+    r'|mercadolibre\s*s\.?r\.?l'
+    # Así aparece en MP el débito real de la factura (visto nov 2026)
+    r'|facturas?\s+con\s+cargos\s+por\s+operar',
     re.IGNORECASE,
 )
 
@@ -353,7 +355,11 @@ def _normalizar_pago_mp(pago: dict, mi_id: str, alias: str) -> dict:
         fee_total += _dec(fee.get('amount')) or Decimal('0')
 
     soy_collector = bool(mi_id) and collector_id == mi_id
-    soy_payer = bool(mi_id) and payer_id == mi_id
+    # /v1/payments/search solo trae pagos donde la cuenta cobra o paga. Si
+    # cobra otro, pagamos nosotros aunque MP no informe payer.id (pasa en los
+    # pagos con dinero en cuenta: Facebook Ads, ARCA, la factura de ML...).
+    soy_payer = bool(mi_id) and (payer_id == mi_id
+                                 or (not payer_id and collector_id != mi_id))
 
     if soy_collector:
         # Entra plata. En caja pura lo que entra es el neto acreditado.
@@ -403,6 +409,12 @@ def _normalizar_pago_mp(pago: dict, mi_id: str, alias: str) -> dict:
         'revisar': bool(signo_nota),
         'nota_revision': signo_nota,
     }
+
+    # Plata que se mueve entre partes de la misma cuenta (partition_transfer:
+    # reservas, "apartados"): ni entra ni sale.
+    if soy_collector and payer_id == mi_id:
+        datos['rubro_sugerido'] = 'TRASPASO'
+        return datos
 
     # Si el cobro corresponde a una venta de ML, la venta ya se contabiliza
     # desde /orders. Este movimiento va a un rubro neutro para conciliar sin

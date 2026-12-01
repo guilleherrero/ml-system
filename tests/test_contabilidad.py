@@ -293,6 +293,14 @@ def test_direccion_mp():
     seccion('Dirección del dinero en Mercado Pago (el bug principal)')
 
     venta = imp._normalizar_pago_mp(PAGO_VENTA_ML, MI_ID, ALIAS)
+    sin_payer = dict(PAGO_EDENOR, payer={}, collector_id=None)
+    g = imp._normalizar_pago_mp(sin_payer, MI_ID, ALIAS)
+    check(g['monto'] < 0 and not g['nota_revision'],
+          'pago sin payer.id pero cobrado por otro: sale plata', str(g['monto']))
+    propio = imp._normalizar_pago_mp(dict(PAGO_VENTA_ML, collector_id=int(MI_ID),
+                                          payer={'id': int(MI_ID)}, order=None), MI_ID, ALIAS)
+    check(propio['rubro_sugerido'] == 'TRASPASO',
+          'movimiento entre partes de la misma cuenta es traspaso')
     check(venta['monto'] == Decimal('60200.0'),
           'cobro de venta entra positivo y por el neto acreditado',
           f'monto: {venta["monto"]}')
@@ -586,6 +594,16 @@ def test_costos_y_cmv():
     res_cmv2 = cierre.aplicar_cmv(date(2026, 9, 1), date(2026, 9, 30))
     check(res_cmv2['generados'] == 0,
           'volver a aplicar el CMV no duplica')
+    with webdb.session_scope() as s:
+        v = s.query(Movimiento).filter_by(origen=ORIGEN_ML_ORDER, subtipo='VENTA', computable=True).filter(
+            Movimiento.fecha >= datetime(2026, 9, 1), Movimiento.fecha < datetime(2026, 10, 1)).one()
+        v.computable = False
+        ext_venta = v.external_id
+    r_canc = cierre.aplicar_cmv(date(2026, 9, 1), date(2026, 9, 30))
+    check(r_canc['cmv_anulados'] == 1, 'venta cancelada después: su CMV deja de contar', str(r_canc))
+    with webdb.session_scope() as s:
+        s.query(Movimiento).filter_by(origen=ORIGEN_ML_ORDER, external_id=ext_venta).one().computable = True
+    cierre.aplicar_cmv(date(2026, 9, 1), date(2026, 9, 30))
     res_cmv3 = cierre.aplicar_cmv(date(2026, 9, 1), date(2026, 9, 30), solo_faltantes=True)
     check(res_cmv3['generados'] == 0 and res_cmv3['actualizados'] == 0,
           'la pasada rápida saltea las ventas ya valuadas', str(res_cmv3))
@@ -1590,6 +1608,17 @@ def test_impuestos_devengados():
     total, _ = percep(date(2026, 10, 1), date(2026, 10, 31))
     caja = cont.listar_movimientos(date(2026, 11, 11), date(2026, 11, 11), cuenta_alias=c)
     check(abs(caja['suma'] + 110) < 0.01, 'el libro sigue mostrando el cobro real del día 11')
+
+    # Comisión de la venta del 20/11 facturada el 2/12: va a noviembre
+    com = mov('c3', datetime(2026, 12, 2), -300, 'COM_ML', ORIGEN_ML_BILLING, '2026-12')
+    com['order_id'] = 'v3'
+    with webdb.session_scope() as s:
+        cont.upsert_movimiento(s, com, cont.cargar_reglas(s))
+    def com_de(d1, d2):
+        return sum(x['total'] for x in cont.resumen(d1, d2, c)['por_rubro'] if x['codigo'] == 'COM_ML')
+    check(com_de(date(2026, 11, 1), date(2026, 11, 30)) == -300
+          and com_de(date(2026, 12, 1), date(2026, 12, 31)) == 0,
+          'la comisión cae en el mes de su venta, no en el de la factura')
 
 
 def main():

@@ -18762,16 +18762,24 @@ def _job_reclamos_avisos():
 
 
 def _job_contabilidad_import():
-    """Todos los días: trae ventas, facturación y percepciones de los últimos
+    """Todos los días: trae ventas, facturación y cobros de MP de los últimos
     45 días (cubre el período de ML que cierra el 10) y valúa el CMV. Sin
     esto la contabilidad solo se actualizaba a mano y quedaba vieja."""
     from datetime import date as _d, timedelta as _td
     from core.account_manager import AccountManager
     from modules import contabilidad_import as imp
+    from modules import contabilidad as cont
     hoy = _d.today()
+    mp_de = {c['ml_alias']: c['alias'] for c in cont.listar_cuentas_mp()
+             if c['activo'] and c['tiene_token'] and c['ml_alias']}
     for acc in [a for a in AccountManager().list_accounts() if a.active]:
+        # 'percepciones' no: ese resumen repite lo del detalle de billing y
+        # se neutraliza igual (ver neutralizar_resumen_percepciones).
+        fuentes = ('ordenes', 'billing')
+        if acc.alias in mp_de:
+            fuentes += ('mp',)
         res = imp.importar_todo(acc.alias, hoy - _td(days=45), hoy,
-                                fuentes=('ordenes', 'billing', 'percepciones'))
+                                alias_mp=mp_de.get(acc.alias), fuentes=fuentes)
         app.logger.info('[contabilidad_import] %s: %s', acc.alias,
                         {k: (v.get('error') or v.get('nuevos')) for k, v in res.items()
                          if isinstance(v, dict)})
@@ -19065,7 +19073,7 @@ def _start_scheduler():
             'contabilidad_import', _job_contabilidad_import,
             CronTrigger(hour=5, minute=30, timezone='America/Argentina/Buenos_Aires'),
             name='Contabilidad — importación diaria',
-            description='Trae ventas, facturación y percepciones de ML de los últimos 45 días y valúa el costo de mercadería.',
+            description='Trae ventas y facturación de ML y cobros de MP de los últimos 45 días y valúa el costo de mercadería.',
         )
 
         # Job 12 — Mensajes automáticos post-venta (DESHABILITADO — API /messages/orders 404)

@@ -159,12 +159,31 @@ def aplicar_cmv(desde: date, hasta: date, cuenta_alias: str = None,
                            f'vigente desde {costo.vigente_desde}'),
                 ))
                 generados += 1
-            elif Decimal(str(existente.monto)) != monto_cmv:
+            elif (Decimal(str(existente.monto)) != monto_cmv
+                  or not existente.computable):
+                existente.computable = True
                 existente.monto = monto_cmv
                 existente.cantidad = cantidad
                 existente.notas = (f'Costo unitario {costo.costo_unitario} '
                                    f'vigente desde {costo.vigente_desde}')
                 actualizados += 1
+
+        # Venta cancelada o devuelta después de valuarla: su CMV deja de
+        # contar (la mercadería no salió o volvió). Si no, el costo quedaba
+        # restando contra una venta que ya no suma.
+        vivas = {o for (o,) in q.with_entities(Movimiento.order_id)}
+        q_cmv = (s.query(Movimiento)
+                 .filter(Movimiento.origen == ORIGEN_CMV)
+                 .filter(Movimiento.computable == True)  # noqa: E712
+                 .filter(Movimiento.fecha >= datetime.combine(desde, datetime.min.time()))
+                 .filter(Movimiento.fecha <= datetime.combine(hasta, datetime.max.time())))
+        if cuenta_alias:
+            q_cmv = q_cmv.filter(Movimiento.cuenta_alias == cuenta_alias)
+        anulados = 0
+        for m in q_cmv.all():
+            if m.order_id not in vivas:
+                m.computable = False
+                anulados += 1
 
         ranking = sorted(faltantes.values(),
                          key=lambda f: -f['facturado'])[:30]
@@ -173,6 +192,7 @@ def aplicar_cmv(desde: date, hasta: date, cuenta_alias: str = None,
             'generados': generados,
             'actualizados': actualizados,
             'ventas_sin_costo': sin_costo,
+            'cmv_anulados': anulados,
             'cmv_total': float(total_cmv),
             'items_sin_costo': [
                 {**f, 'facturado': float(f['facturado'])} for f in ranking

@@ -31,7 +31,8 @@ from datetime import date, datetime
 from decimal import Decimal
 import re
 
-from sqlalchemy import func, or_
+from sqlalchemy import and_, func, or_
+from sqlalchemy.orm import aliased
 
 from web.db import session_scope
 from web.models_contabilidad import (
@@ -612,10 +613,16 @@ def upsert_movimiento(session, datos: dict, reglas: list = None) -> str:
             cambio = True
 
     # El rubro solo se recalcula si nadie lo fijó a mano
-    if not existente.rubro_manual and existente.rubro_id != clasif['rubro_id']:
+    if not existente.rubro_manual and (
+            existente.rubro_id != clasif['rubro_id']
+            or bool(existente.revisar) != bool(clasif['revisar'])):
         existente.rubro_id = clasif['rubro_id']
         existente.ambito = clasif['ambito']
         existente.regla_id = clasif['regla_id']
+        # la marca de revisar acompaña a la clasificación: si el dato nuevo
+        # ya se entiende, sale de la bandeja de pendientes
+        existente.revisar = clasif['revisar']
+        existente.nota_revision = clasif['nota_revision']
         cambio = True
 
     return 'actualizado' if cambio else 'igual'
@@ -704,7 +711,7 @@ def _rango_periodos(desde: date, hasta: date) -> list:
     return out
 
 
-def _mes_de_fecha():
+def _mes_de_fecha(col=None):
     """
     Mes calendario ('YYYY-MM') de la fecha del movimiento, en SQL.
 
@@ -722,8 +729,8 @@ def _mes_de_fecha():
     a lo nativo de cada motor (Postgres y SQLite) y no depende de cómo el
     servidor decida imprimir un timestamp.
     """
-    return (func.extract('year', Movimiento.fecha),
-            func.extract('month', Movimiento.fecha))
+    return (func.extract('year', col if col is not None else Movimiento.fecha),
+            func.extract('month', col if col is not None else Movimiento.fecha))
 
 
 def resumen(desde: date, hasta: date, cuenta_alias: str = None,
@@ -744,7 +751,13 @@ def resumen(desde: date, hasta: date, cuenta_alias: str = None,
     La serie mensual se arma por fecha calendario, no por período de
     facturación de ML. Ver `_mes_de_fecha`.
     """
-    anio_sql, mes_num_sql = _mes_de_fecha()
+    # Cada cargo de ML (comisión, envío, cuotas...) se fecha con SU VENTA, no
+    # con el día en que ML lo facturó: la comisión de una venta del 28/11 se
+    # factura días después y caía en diciembre (nov tenía 287 ventas y 202
+    # comisiones; oct, al revés). El libro sigue mostrando la fecha real.
+    venta = aliased(Movimiento)
+    fecha_ef = func.coalesce(venta.fecha, Movimiento.fecha)
+    anio_sql, mes_num_sql = _mes_de_fecha(fecha_ef)
     with session_scope() as s:
         q = (s.query(
                 anio_sql.label('anio'), mes_num_sql.label('mes_num'),
@@ -754,8 +767,12 @@ def resumen(desde: date, hasta: date, cuenta_alias: str = None,
                 func.count(Movimiento.id).label('cantidad'),
              )
              .outerjoin(Rubro, Movimiento.rubro_id == Rubro.id)
-             .filter(Movimiento.fecha >= datetime.combine(desde, datetime.min.time()))
-             .filter(Movimiento.fecha <= datetime.combine(hasta, datetime.max.time()))
+             .outerjoin(venta, and_(Movimiento.origen == ORIGEN_ML_BILLING,
+                                    venta.cuenta_alias == Movimiento.cuenta_alias,
+                                    venta.origen == ORIGEN_ML_ORDER,
+                                    venta.external_id == Movimiento.order_id))
+             .filter(fecha_ef >= datetime.combine(desde, datetime.min.time()))
+             .filter(fecha_ef <= datetime.combine(hasta, datetime.max.time()))
              .filter(Movimiento.computable == True)  # noqa: E712
              .filter(or_(Movimiento.origen != ORIGEN_ML_BILLING,
                          Rubro.codigo == None,  # noqa: E711
@@ -1052,6 +1069,8 @@ def pendientes(cuenta_alias: str = None, limite: int = 200) -> list:
              .filter(or_(Movimiento.rubro_id == None,  # noqa: E711
                          Movimiento.rubro_id == sin_clasif_id,
                          Movimiento.revisar == True))  # noqa: E712
+             # Un pago rechazado no suma nada: no hay nada que decidir
+             .filter(Movimiento.computable == True)  # noqa: E712
              .order_by(Movimiento.fecha.desc()))
         if cuenta_alias:
             q = q.filter(Movimiento.cuenta_alias == cuenta_alias)
