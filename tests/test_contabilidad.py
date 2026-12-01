@@ -1577,6 +1577,52 @@ def test_meta_ads_es_de_otro_negocio():
           'Facebk va fuera del resultado de este negocio', codigo)
 
 
+def test_flex_y_retenciones_mp():
+    seccion('Flex: costo del cadete por envío y retenciones de MP')
+    c = 'CuentaFlex'
+    base = {'cuenta_alias': c, 'origen': ORIGEN_ML_ORDER, 'subtipo': 'VENTA',
+            'rubro_sugerido': 'VTA_ML', 'fecha': datetime(2026, 11, 20)}
+    ventas = [
+        {**base, 'external_id': 'f1', 'order_id': 'f1', 'monto': 20000, 'concepto': 'flex gratis',
+         'raw': {'_envio': {'id': '1', 'logistica': 'self_service', 'costo_comprador': 0}}},
+        {**base, 'external_id': 'f2', 'order_id': 'f2', 'monto': 20000, 'concepto': 'flex comprador',
+         'raw': {'_envio': {'id': '2', 'logistica': 'self_service', 'costo_comprador': 4500}}},
+        {**base, 'external_id': 'm1', 'order_id': 'm1', 'monto': 20000, 'concepto': 'me2',
+         'raw': {'_envio': {'id': '3', 'logistica': 'cross_docking', 'costo_comprador': 0}}},
+    ]
+    with webdb.session_scope() as s:
+        reglas = cont.cargar_reglas(s)
+        for v in ventas:
+            cont.upsert_movimiento(s, v, reglas)
+    r = cierre.aplicar_flex(date(2026, 11, 1), date(2026, 11, 30), c)
+    r2 = cierre.aplicar_flex(date(2026, 11, 1), date(2026, 11, 30), c)
+    tot = sum(x['total'] for x in cont.resumen(date(2026, 11, 1), date(2026, 11, 30), c)['por_rubro']
+              if x['codigo'] == 'LOGISTICA')
+    check(r['nuevos'] == 2 and r2['nuevos'] == 0 and tot == -12000,
+          'cada venta Flex carga $6.000 de cadete, una sola vez, y las no Flex no', f'{r} {tot}')
+
+    with webdb.session_scope() as s:
+        s.query(Movimiento).filter_by(cuenta_alias=c, external_id='f1').one().computable = False
+    cierre.aplicar_flex(date(2026, 11, 1), date(2026, 11, 30), c)
+    tot = sum(x['total'] for x in cont.resumen(date(2026, 11, 1), date(2026, 11, 30), c)['por_rubro']
+              if x['codigo'] == 'LOGISTICA')
+    check(tot == -6000, 'venta Flex cancelada: su costo de cadete deja de contar', str(tot))
+
+    pago = dict(PAGO_VENTA_ML, charges_details=[
+        {'type': 'tax', 'name': 'tax_withholding_sirtac-santa_fe',
+         'amounts': {'original': 198.08, 'refunded': 0}, 'accounts': {'from': 'collector', 'to': 'mp'}},
+        {'type': 'tax', 'name': 'tax_withholding-santa_fe',
+         'amounts': {'original': 792.32, 'refunded': 0}, 'accounts': {'from': 'collector', 'to': 'mp'}},
+        {'type': 'fee', 'name': 'meli_percentage_fee',
+         'amounts': {'original': 5942.38}, 'accounts': {'from': 'collector', 'to': 'ml'}},
+    ])
+    datos = imp._normalizar_pago_mp(pago, MI_ID, ALIAS)
+    rets = imp._retenciones_pago_mp(pago, datos)
+    check(len(rets) == 2 and abs(sum(r['monto'] for r in rets) + Decimal('990.40')) < 1
+          and all(r['rubro_sugerido'] == 'IIBB' for r in rets),
+          'las retenciones de IIBB que descuenta MP entran como impuesto (las comisiones no)')
+
+
 def test_claves_periodo_billing():
     seccion('Períodos de facturación de ML (cierre el 10)')
     from modules.contabilidad_import import _claves_periodo as k
@@ -1680,6 +1726,7 @@ def main():
     test_conciliar_estado_cuenta_ml()
     test_impuestos_devengados()
     test_meta_ads_es_de_otro_negocio()
+    test_flex_y_retenciones_mp()
 
     print('\n' + '═' * 70)
     print(f'PASARON: {len(PASADOS)}    FALLARON: {len(FALLOS)}')

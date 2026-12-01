@@ -201,6 +201,62 @@ def aplicar_cmv(desde: date, hasta: date, cuenta_alias: str = None,
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+# CADETE DE FLEX
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Lo que se le paga al cadete (Hernán) por cada envío Flex, en promedio.
+# Valor acordado con Guille el 01/12/2026. Lo que ML bonifica por Flex y lo que
+# paga el comprador entran aparte (Mercado Pago); acá va solo el costo.
+COSTO_FLEX_POR_ENVIO = Decimal('6000')
+
+
+def aplicar_flex(desde: date, hasta: date, cuenta_alias: str = None) -> dict:
+    """
+    Un movimiento de costo de cadete por cada venta Flex del rango, en la
+    fecha de la venta. Idempotente (`flex-<order_id>`), y si la venta se
+    cancela el costo deja de contar, igual que el CMV.
+    """
+    with session_scope() as s:
+        rubro = rubro_id_por_codigo(s, 'LOGISTICA')
+        vta = rubro_id_por_codigo(s, 'VTA_ML')
+        q = (s.query(Movimiento)
+             .filter(Movimiento.origen == ORIGEN_ML_ORDER)
+             .filter(Movimiento.rubro_id == vta)
+             .filter(Movimiento.fecha >= datetime.combine(desde, datetime.min.time()))
+             .filter(Movimiento.fecha <= datetime.combine(hasta, datetime.max.time())))
+        if cuenta_alias:
+            q = q.filter(Movimiento.cuenta_alias == cuenta_alias)
+        nuevos = anulados = 0
+        for v in q.all():
+            envio = (v.raw or {}).get('_envio') if isinstance(v.raw, dict) else None
+            es_flex = bool(envio) and envio.get('logistica') == 'self_service'
+            ext = f'flex-{v.external_id}'
+            mov = (s.query(Movimiento)
+                   .filter_by(cuenta_alias=v.cuenta_alias, origen='flex', external_id=ext)
+                   .one_or_none())
+            vale = es_flex and v.computable
+            if mov is None and vale:
+                pagado_por = ('comprador' if (envio.get('costo_comprador') or 0) > 0
+                              else 'vendedor')
+                s.add(Movimiento(
+                    cuenta_alias=v.cuenta_alias, origen='flex', external_id=ext,
+                    periodo=v.periodo, fecha=v.fecha,
+                    concepto=f'Cadete Flex (envío a cargo del {pagado_por}) — {(v.concepto or "")[:200]}',
+                    subtipo='FLEX', monto=-COSTO_FLEX_POR_ENVIO, moneda='ARS',
+                    rubro_id=rubro, computable=True, order_id=v.order_id,
+                    item_id=v.item_id, shipping_id=envio.get('id'),
+                    notas=f'Costo promedio por envío Flex: {COSTO_FLEX_POR_ENVIO}'))
+                nuevos += 1
+            elif mov is not None:
+                if mov.computable != vale:
+                    mov.computable = vale
+                    anulados += 0 if vale else 1
+                if vale and Decimal(str(mov.monto)) != -COSTO_FLEX_POR_ENVIO:
+                    mov.monto = -COSTO_FLEX_POR_ENVIO
+        return {'nuevos': nuevos, 'anulados': anulados}
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 # CARGA MASIVA DE COSTOS
 # ══════════════════════════════════════════════════════════════════════════════
 

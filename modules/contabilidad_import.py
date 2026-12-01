@@ -335,6 +335,52 @@ def _es_pago_de_factura_ml(concepto: str, pago: dict) -> bool:
     return tipo_op in ('invoice_payment', 'account_fund')
 
 
+def _retenciones_pago_mp(pago: dict, datos: dict) -> list:
+    """
+    Retenciones impositivas que MP descuenta de un cobro nuestro
+    (`charges_details` tipo 'tax' que paga el collector): SIRTAC, IIBB de
+    cada provincia, etc. En nov 2026 eran ~2,5% de cada venta y no estaban
+    en el libro, porque el cobro de la venta va a un rubro neutro.
+
+    Cada una es un movimiento aparte, fechado como el cobro (≈ la venta).
+    """
+    if datos.get('monto') is None or datos['monto'] <= 0:
+        return []
+    out = []
+    for c in (pago.get('charges_details') or []):
+        if (c.get('type') or '').lower() != 'tax':
+            continue
+        if ((c.get('accounts') or {}).get('from') or '').lower() != 'collector':
+            continue
+        montos = c.get('amounts') or {}
+        neto = ((_dec(montos.get('original')) or Decimal('0'))
+                - (_dec(montos.get('refunded')) or Decimal('0')))
+        if neto <= 0:
+            continue
+        nombre = str(c.get('name') or 'retencion')
+        n = nombre.lower()
+        rubro = ('RET_GAN' if 'ganancia' in n else
+                 'RET_IVA' if 'iva' in n and 'iibb' not in n else 'IIBB')
+        out.append({
+            'cuenta_alias': datos['cuenta_alias'],
+            'origen': ORIGEN_MP_PAYMENT,
+            'external_id': f"{datos['external_id']}-tax-{nombre}"[:120],
+            'fecha': datos['fecha'],
+            'concepto': f'Retención MP {nombre}'[:300],
+            'subtipo': 'RETENCION_MP',
+            'monto': -neto,
+            'retenciones': neto,
+            'moneda': datos.get('moneda') or 'ARS',
+            'estado': datos.get('estado'),
+            'computable': datos.get('computable', True),
+            'payment_id': datos.get('payment_id'),
+            'order_id': datos.get('order_id'),
+            'raw': c,
+            'rubro_sugerido': rubro,
+        })
+    return out
+
+
 def _normalizar_pago_mp(pago: dict, mi_id: str, alias: str) -> dict:
     """
     Convierte un pago de MP al formato del libro.
@@ -522,6 +568,8 @@ def importar_mp_pagos(alias: str, desde: date, hasta: date,
                                         'pago': pago.get('id'), 'error': 'sin fecha',
                                     })
                                     continue
+                                for ret in _retenciones_pago_mp(pago, datos):
+                                    upsert_movimiento(s, ret, reglas)
                                 estado_up = upsert_movimiento(s, datos, reglas)
                                 if estado_up == 'nuevo':
                                     run.nuevos += 1
@@ -596,6 +644,8 @@ def _importar_mp_dia(token, mi_id, alias, d_desde, d_hasta, run):
                         datos = _normalizar_pago_mp(pago, mi_id, alias)
                         if datos['fecha'] is None:
                             continue
+                        for ret in _retenciones_pago_mp(pago, datos):
+                            upsert_movimiento(s, ret, reglas)
                         est = upsert_movimiento(s, datos, reglas)
                         if est == 'nuevo':
                             run.nuevos += 1
@@ -1082,6 +1132,38 @@ def _normalizar_orden(orden: dict, alias: str) -> list:
     return out
 
 
+def _envio_de_orden(s, client, orden: dict, alias: str):
+    """
+    Logística del envío y quién lo paga, de /shipments/{id}. Se pide una
+    sola vez por orden: si la venta ya lo tiene guardado, no se repite.
+
+    Devuelve {'logistica', 'costo_comprador', 'costo_lista'} o None.
+    'self_service' = Flex. costo_comprador 0 = envío gratis (lo paga el
+    vendedor).
+    """
+    sid = (orden.get('shipping') or {}).get('id')
+    if not sid:
+        return None
+    previa = (s.query(Movimiento.raw)
+              .filter_by(cuenta_alias=alias, origen=ORIGEN_ML_ORDER,
+                         external_id=str(orden.get('id')))
+              .scalar())
+    if isinstance(previa, dict) and previa.get('_envio'):
+        return previa['_envio']
+    try:
+        sh = client._get(f'/shipments/{sid}') or {}
+    except Exception:
+        return None
+    opcion = sh.get('shipping_option') or {}
+    return {
+        'id': str(sid),
+        'logistica': sh.get('logistic_type'),
+        'modo': sh.get('mode'),
+        'costo_comprador': opcion.get('cost'),
+        'costo_lista': opcion.get('list_cost'),
+    }
+
+
 def importar_ml_ordenes(alias: str, desde: date, hasta: date,
                         dias_ventana: int = 15) -> dict:
     """
@@ -1136,7 +1218,10 @@ def importar_ml_ordenes(alias: str, desde: date, hasta: date,
                         for orden in resultados:
                             run.leidos += 1
                             try:
+                                envio = _envio_de_orden(s, client, orden, alias)
                                 for datos in _normalizar_orden(orden, alias):
+                                    if envio and datos.get('subtipo') == 'VENTA':
+                                        datos['raw'] = {**(datos.get('raw') or {}), '_envio': envio}
                                     if datos['fecha'] is None:
                                         continue
                                     if datos.get('rubro_sugerido') is None:
@@ -1219,6 +1304,8 @@ def importar_todo(alias_ml: str, desde: date, hasta: date,
         try:
             from modules.contabilidad_cierre import aplicar_cmv
             salida['cmv'] = aplicar_cmv(desde, hasta, alias_ml)
+            from modules.contabilidad_cierre import aplicar_flex
+            salida['flex'] = aplicar_flex(desde, hasta, alias_ml)
         except Exception as e:
             salida['cmv'] = {'error': str(e)[:300]}
 
