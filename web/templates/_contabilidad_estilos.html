@@ -61,3 +61,30 @@
   }
   .cont-tabs a.on { background: var(--brand); color: var(--brand-ink); }
 </style>
+
+{# Impresión: solo la contabilidad, en claro. Lo abierto en "Por producto"
+   sale con su desglose; lo cerrado, no. #}
+<style>
+  @media print {
+    #sidebar, #topbar, #bottomnav, .area-tabs, .cont-tabs, .cont-filtros,
+    .app-alert-banner, .no-print { display: none !important; }
+    #main { margin: 0 !important; padding: 0 !important; max-width: none !important; }
+    .app-card, .cont-resultado, .app-stat-box { break-inside: avoid; }
+    .table-responsive { overflow: visible !important; }
+    body { background: #fff !important; }
+  }
+</style>
+<script>
+  (function () {
+    var html = document.documentElement, antes = {};
+    addEventListener('beforeprint', function () {
+      antes = { t: html.getAttribute('data-theme'), b: html.getAttribute('data-bs-theme') };
+      html.setAttribute('data-theme', 'light'); html.setAttribute('data-bs-theme', 'light');
+    });
+    addEventListener('afterprint', function () {
+      if (antes.t) html.setAttribute('data-theme', antes.t);
+      if (antes.b) html.setAttribute('data-bs-theme', antes.b);
+    });
+  })();
+</script>
+

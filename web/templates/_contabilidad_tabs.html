@@ -7,6 +7,10 @@
     </h1>
     {% if subtitulo %}<div class="cont-sub">{{ subtitulo }}</div>{% endif %}
   </div>
+  <button type="button" class="app-btn app-btn-secondary no-print" onclick="window.print()"
+          title="Imprimir o guardar como PDF (solo los números, en claro)">
+    <i class="bi bi-printer"></i> Imprimir
+  </button>
   <div class="cont-tabs">
     <a href="{{ url_for('contabilidad.dashboard') }}"
        class="{{ 'on' if activa == 'resumen' else '' }}">Resumen</a>
