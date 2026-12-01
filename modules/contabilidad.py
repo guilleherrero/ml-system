@@ -292,6 +292,11 @@ REGLAS_SEMILLA = [
      'PERSONAL', AMBITO_PERSONAL, None, None, False),
     ('Combustible', 54, 'concepto', 'regex',
      r'\b(ypf|shell|axion|puma\s*energ)\b', 'PERSONAL', AMBITO_PERSONAL, None, None, False),
+    # Meta Ads que se pagan desde esta cuenta de MP son de Depiclub, otro
+    # negocio (confirmado por Guille, 01/12/2026): sale plata, no es gasto de acá.
+    ('Meta Ads de Depiclub', 55, 'concepto', 'regex',
+     r'\b(facebk|facebook|meta\s*ads|meta\s*platforms)\b', 'PERSONAL', AMBITO_PERSONAL,
+     None, 'negativo', False),
 
     # ── Traspasos: hay que mirarlos, no se asumen ──
     ('Transferencia bancaria', 80, 'concepto', 'regex',

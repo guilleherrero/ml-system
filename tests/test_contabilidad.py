@@ -1559,6 +1559,17 @@ def test_conciliar_estado_cuenta_ml():
           'el total facturado es cargos + percepciones')
 
 
+def test_meta_ads_es_de_otro_negocio():
+    seccion('Meta Ads pagados desde MP son de Depiclub')
+    with webdb.session_scope() as s:
+        cont.sembrar_plan(s)
+        r = cont.clasificar(s, {'origen': ORIGEN_MP_PAYMENT, 'concepto': 'Facebk *9tsmzhjhs4',
+                                'monto': Decimal('-32276.55')})
+        codigo = s.get(Rubro, r['rubro_id']).codigo
+    check(codigo == 'PERSONAL' and r['ambito'] == AMBITO_PERSONAL,
+          'Facebk va fuera del resultado de este negocio', codigo)
+
+
 def test_claves_periodo_billing():
     seccion('Períodos de facturación de ML (cierre el 10)')
     from modules.contabilidad_import import _claves_periodo as k
@@ -1661,6 +1672,7 @@ def main():
     test_debito_de_factura_ml_no_duplica()
     test_conciliar_estado_cuenta_ml()
     test_impuestos_devengados()
+    test_meta_ads_es_de_otro_negocio()
 
     print('\n' + '═' * 70)
     print(f'PASARON: {len(PASADOS)}    FALLARON: {len(FALLOS)}')
