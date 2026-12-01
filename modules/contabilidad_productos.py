@@ -252,7 +252,10 @@ def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
     total['margen_antes_ads'] = total['antes_ads'] / v * 100 if v else None
     total['margen'] = total['ganancia'] / v * 100 if v else None
     total['ads_pct'] = -total['ads'] / v * 100 if v else None
-    total['roi'] = total['ganancia'] / -total['cmv'] * 100 if total['cmv'] else None
+    # Mismo costo de mercadería que el resumen (incluye importación cargada a
+    # mano, que no es de ningún producto): así el ROI total es el mismo número.
+    cmv_res = res['totales']['costos']
+    total['roi'] = total['ganancia'] / -cmv_res * 100 if cmv_res else None
     return {
         'filas': filas, 'total': total, 'ads_fuente': ads_fuente,
         'tasa_impuestos_ml': float(-tasa_imp * 100),
