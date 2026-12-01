@@ -36,6 +36,7 @@ from sqlalchemy.orm import aliased
 
 from web.db import session_scope
 from web.models_contabilidad import (
+    ORIGEN_CMV,
     AMBITO_NEGOCIO, AMBITO_PERSONAL,
     ORIGEN_MANUAL, ORIGEN_ML_BILLING, ORIGEN_ML_ORDER, ORIGEN_ML_PERCEPCION,
     ORIGEN_MP_PAYMENT,
@@ -738,8 +739,17 @@ def _mes_de_fecha(col=None):
             func.extract('month', col if col is not None else Movimiento.fecha))
 
 
+# Qué entra en "la operatoria de venta en ML": lo que nace de vender. Lo demás
+# que pasa por Mercado Pago (software, ARCA, Depiclub, transferencias,
+# retiros) es destino de la plata, no resultado de vender: va a Caja MP.
+ORIGENES_OPERATORIA = (ORIGEN_ML_ORDER, ORIGEN_ML_BILLING, ORIGEN_CMV, 'flex')
+RUBROS_MP_OPERATORIA = ('ENVIO_COBRADO', 'ENVIO_ML', 'IIBB', 'PERCEP', 'RET_GAN', 'RET_IVA')
+RUBROS_MANUAL_OPERATORIA = ('CMV', 'IMPORT')
+
+
 def resumen(desde: date, hasta: date, cuenta_alias: str = None,
-            incluir_personal: bool = False, incluir_costos: bool = True) -> dict:
+            incluir_personal: bool = False, incluir_costos: bool = True,
+            solo_operatoria: bool = True) -> dict:
     """
     Resumen del período: resultado, desglose por rubro y serie mensual.
 
@@ -787,6 +797,13 @@ def resumen(desde: date, hasta: date, cuenta_alias: str = None,
                        Rubro.ambito, Rubro.orden))
         if cuenta_alias:
             q = q.filter(Movimiento.cuenta_alias == cuenta_alias)
+        if solo_operatoria:
+            q = q.filter(or_(
+                Movimiento.origen.in_(ORIGENES_OPERATORIA),
+                and_(Movimiento.origen == ORIGEN_MP_PAYMENT,
+                     Rubro.codigo.in_(RUBROS_MP_OPERATORIA)),
+                and_(Movimiento.origen == ORIGEN_MANUAL,
+                     Rubro.codigo.in_(RUBROS_MANUAL_OPERATORIA))))
 
         filas = q.all()
         devengo = _impuestos_devengados(s, desde, hasta, cuenta_alias)
@@ -871,6 +888,7 @@ def resumen(desde: date, hasta: date, cuenta_alias: str = None,
             'cuenta': cuenta_alias or 'TODAS',
             'criterio': 'caja_pura',
             'vista': 'neto' if incluir_costos else 'bruto',
+            'alcance': 'operatoria_ml' if solo_operatoria else 'todo',
             'totales': {k: float(v) for k, v in totales.items()},
             'margen_pct': margen_pct,
             # Orden de lectura de un estado de resultados (Ingresos, Costos,

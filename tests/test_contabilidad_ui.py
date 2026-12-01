@@ -197,8 +197,9 @@ def test_render_con_datos(cliente):
           cuerpo[:400] if r.status_code != 200 else '')
     check('$68.400' in cuerpo, 'el resumen muestra los ingresos formateados a la argentina',
           'no encontré $68.400 en el HTML')
-    check('-$1.500.000' in cuerpo,
-          'un egreso se muestra con el signo negativo explícito')
+    libro = cliente.get('/contabilidad/movimientos?desde=2026-01-01&hasta=2026-12-31').get_data(as_text=True)
+    check('-$1.500.000' in libro,
+          'un egreso se muestra con el signo negativo explícito (gasto manual: va al libro, no a la operatoria ML)')
     check('graficoMeses' in cuerpo, 'se monta el gráfico mensual cuando hay datos')
     check('no es ganancia' in cuerpo or 'NO ganancia' in cuerpo,
           'el resumen advierte que sin costo de mercadería no es ganancia')

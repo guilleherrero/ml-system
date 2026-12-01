@@ -455,7 +455,7 @@ def test_idempotencia_y_resumen():
               'el subtipo desconocido queda en SIN_CLASIF')
 
     # ── Resumen ──
-    r = cont.resumen(date(2026, 9, 1), date(2026, 9, 30))
+    r = cont.resumen(date(2026, 9, 1), date(2026, 9, 30), solo_operatoria=False)
     t = r['totales']
 
     # Ingresos = venta 68400 + envío cobrado 14490.
@@ -1238,14 +1238,14 @@ def test_neutralizar_resumen_percepciones():
                 monto=Decimal(monto), rubro_id=rid, computable=True,
             ))
 
-    antes = cont.resumen(date(2026, 4, 1), date(2026, 4, 30))['totales']['impuestos']
+    antes = cont.resumen(date(2026, 4, 1), date(2026, 4, 30), solo_operatoria=False)['totales']['impuestos']
     res = cont.neutralizar_resumen_percepciones()
     check(res['neutralizados'] >= 2,
           'neutraliza las filas del resumen que estaban computando', str(res))
     check(abs(res['monto_sacado'] + 845516) < 1,
           'informa cuánto saca del resultado', str(res))
 
-    despues = cont.resumen(date(2026, 4, 1), date(2026, 4, 30))['totales']['impuestos']
+    despues = cont.resumen(date(2026, 4, 1), date(2026, 4, 30), solo_operatoria=False)['totales']['impuestos']
     check(despues > antes,
           'el total de impuestos baja al dejar de duplicar',
           f'antes {antes} → después {despues}')
@@ -1621,6 +1621,15 @@ def test_flex_y_retenciones_mp():
     check(len(rets) == 2 and abs(sum(r['monto'] for r in rets) + Decimal('990.40')) < 1
           and all(r['rubro_sugerido'] == 'IIBB' for r in rets),
           'las retenciones de IIBB que descuenta MP entran como impuesto (las comisiones no)')
+
+    with webdb.session_scope() as s:
+        cont.upsert_movimiento(s, {'cuenta_alias': c, 'origen': ORIGEN_MP_PAYMENT, 'external_id': 'sw1',
+                                   'fecha': datetime(2026, 11, 22), 'monto': -20000, 'concepto': 'Render.com',
+                                   'rubro_sugerido': 'SOFTWARE'}, cont.cargar_reglas(s))
+    op = cont.resumen(date(2026, 11, 1), date(2026, 11, 30), c)
+    todo = cont.resumen(date(2026, 11, 1), date(2026, 11, 30), c, solo_operatoria=False)
+    check(op['totales']['resultado'] - todo['totales']['resultado'] == 20000,
+          'la operatoria ML no incluye gastos de MP ajenos a vender (software)')
 
 
 def test_envio_del_comprador_separado():

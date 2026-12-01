@@ -6,7 +6,7 @@
 {% include "_contabilidad_estilos.html" %}
 
 {% set activa = "resumen" %}
-{% set subtitulo = "Resultado del mes por sus ventas: IIBB y percepciones de ML imputados a las ventas que los generaron. " ~ ("Cuenta: " ~ resumen.cuenta if resumen.cuenta != "TODAS" else "Todas las cuentas") %}
+{% set subtitulo = "Lo que deja vender en MercadoLibre: ventas menos mercadería, cargos de ML, envíos, cadete Flex e impuestos de esas ventas. Lo que pasa en Mercado Pago va aparte. " ~ ("Cuenta: " ~ resumen.cuenta if resumen.cuenta != "TODAS" else "Todas las cuentas") %}
 {% include "_contabilidad_tabs.html" %}
 
 {% for aviso in resumen.advertencias %}
@@ -86,7 +86,7 @@
 <div class="row g-3 mb-3">
   <div class="col-12 col-lg-4">
     <div class="cont-resultado {{ 'pos' if resumen.totales.resultado >= 0 else 'neg' }} h-100">
-      <div class="lbl">Resultado del período {{ '(bruto ML)' if vista == 'bruto' else '' }}</div>
+      <div class="lbl">Ganancia de la operatoria ML {{ '(bruto, sin mercadería)' if vista == 'bruto' else '' }}</div>
       <div class="num">{{ resumen.totales.resultado | pesos }}</div>
       <div class="cont-sub mt-2">
         {{ desde | fecha_corta }} al {{ hasta | fecha_corta }}
@@ -125,7 +125,7 @@
         </div>
       </div>
     </div>
-    {% if resumen.totales.personal or resumen.totales.traspasos or resumen.totales.sin_clasificar %}
+    {% if resumen.alcance != 'operatoria_ml' and (resumen.totales.personal or resumen.totales.traspasos or resumen.totales.sin_clasificar) %}
     <div class="cont-sub mt-2">
       <i class="bi bi-info-circle"></i> Fuera del resultado —
       personal: <strong>{{ resumen.totales.personal | pesos }}</strong> ·
