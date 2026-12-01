@@ -638,8 +638,10 @@ def productos():
             ads[k] = ads.get(k, 0.0) + v
         calc.update(_margen_calculadora(al))
     datos = cp.margen_por_producto(desde, hasta, cuenta, ads_por_item=ads, margen_calc=calc)
+    hoy = date.today()
     return render_template('contabilidad_productos.html', datos=datos,
                            desde=desde.isoformat(), hasta=hasta.isoformat(),
+                           hoy=hoy.isoformat(), hoy_menos_7=(hoy - timedelta(days=6)).isoformat(),
                            cuenta_sel=cuenta or '', **_ctx_base())
 
 

@@ -1640,6 +1640,14 @@ def test_flex_y_retenciones_mp():
           abs(sum(f['ganancia'] for f in pp['filas'] if not f['item_id'])) < 1,
           'los impuestos por producto restan y no queda resto sin asignar en este caso',
           str([(f['titulo'], f['impuestos'], f['ganancia']) for f in pp['filas']]))
+    from collections import defaultdict
+    q = defaultdict(lambda: Decimal('0'), ventas=Decimal('100'), unidades=1, cmv=Decimal('-40'),
+                    comision=Decimal('-15'), impuestos=Decimal('-13'))
+    _, dg = cp._desglose(q, Decimal('32'), Decimal('32'))
+    p35 = Decimal(str(dg['precio_35']))
+    margen_a_ese_precio = (p35 - p35 * Decimal('0.28') - 40) / p35
+    check(abs(margen_a_ese_precio - Decimal('0.35')) < Decimal('0.001') and dg['diagnostico'],
+          'el precio sugerido deja exactamente el 35% y hay diagnóstico', str(dg))
     flex = [f for f in pp['filas'] if f['item_id'] and f['unidades']]
     check(len(flex) >= 1 and all(f['margen'] is not None for f in flex),
           'cada producto con ventas tiene su margen real')

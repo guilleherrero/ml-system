@@ -33,6 +33,68 @@ def _rango(desde, hasta):
             datetime.combine(hasta, datetime.max.time()))
 
 
+OBJETIVO = Decimal('0.35')   # margen objetivo de Guille sobre la venta
+
+
+def _desglose(p: dict, antes_ads: Decimal, ganancia: Decimal):
+    """
+    En qué se va cada peso de la venta de un producto (por unidad y % del
+    precio) y qué habría que corregir para llegar al objetivo.
+
+    Precio para el objetivo: lo que escala con el precio (comisión, cuotas,
+    impuestos, publicidad) es un % fijo; lo demás (mercadería, cargo fijo,
+    envíos, cadete) es un monto por unidad. P = fijo / (1 - %var - objetivo).
+    Aproximado: el cargo fijo de ML cambia por tramos de precio.
+    """
+    v, u = p['ventas'], Decimal(p['unidades'] or 1)
+    if not v:
+        return [], {'diagnostico': [], 'precio_35': None, 'precio_prom': None,
+                    'ads_max_pct': None}
+    envio_neto = p['envios_ml'] + p['envio_cobrado'] + p['bonif_flex']
+    lineas = [
+        ('Mercadería', p['cmv']),
+        ('Comisión ML', p['comision']),
+        ('Cargo fijo ML', p['cargo_fijo']),
+        ('Cuotas sin interés', p['cuotas']),
+        ('Envío (neto de lo que pagó el comprador y bonificó ML)', envio_neto),
+        ('Cadete Flex', p['cadete']),
+        ('Impuestos', p['impuestos']),
+        ('Publicidad', p['ads']),
+    ]
+    desglose = [{'concepto': n, 'por_unidad': float(m / u), 'pct': float(-m / v * 100)}
+                for n, m in lineas if m]
+
+    var = -(p['comision'] + p['cuotas'] + p['impuestos'] + p['ads']) / v
+    fijo_u = -(p['cmv'] + p['cargo_fijo'] + envio_neto + p['cadete']) / u
+    den = 1 - var - OBJETIVO
+    precio_35 = (fijo_u / den) if den > 0 else None
+    precio_prom = v / u
+    margen, m_antes = ganancia / v, antes_ads / v
+    ads_pct = -p['ads'] / v
+    ads_max = max(m_antes - OBJETIVO, Decimal('0'))
+
+    diag = []
+    if margen >= OBJETIVO:
+        diag.append('Llega al objetivo del 35%.')
+    else:
+        if m_antes >= OBJETIVO:
+            diag.append(f'La publicidad se lleva {ads_pct * 100:.1f}% de lo vendido; '
+                        f'para quedar en 35% no puede pasar de {ads_max * 100:.1f}%.')
+        else:
+            if precio_35:
+                diag.append(f'Aun sin publicidad no llega al 35%: el precio tendría que '
+                            f'ser ~${precio_35:,.0f} (hoy promedia ${precio_prom:,.0f}).'
+                            .replace(',', '.'))
+            if p['ads']:
+                diag.append(f'Además la publicidad suma {ads_pct * 100:.1f}% de costo.')
+        mayor = max(lineas, key=lambda l: -l[1])
+        diag.append(f'Lo que más pesa: {mayor[0].lower()} ({-mayor[1] / v * 100:.1f}% del precio).')
+    return desglose, {'diagnostico': diag,
+                      'precio_35': float(precio_35) if precio_35 else None,
+                      'precio_prom': float(precio_prom),
+                      'ads_max_pct': float(ads_max * 100)}
+
+
 def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
                         ads_por_item: dict = None, margen_calc: dict = None) -> dict:
     """
@@ -91,6 +153,8 @@ def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
                     p['cadete'] += monto
                 elif m.origen == ORIGEN_ML_BILLING and c in CARGOS_ML:
                     p['cargos_ml'] += monto
+                    p[{'COM_ML': 'comision', 'CARGO_FIJO': 'cargo_fijo',
+                       'FIN_ML': 'cuotas'}[c]] += monto
                     if c == 'COM_ML':
                         facturada.add(m.order_id)
                 elif m.origen == ORIGEN_ML_BILLING and c in ('ENVIO_ML', 'CANCEL', 'FULL_ML'):
@@ -106,6 +170,7 @@ def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
         for v in ventas:
             if v.external_id not in facturada and v.comision:
                 prod[orden_item[v.external_id]]['cargos_ml'] -= Decimal(str(v.comision))
+                prod[orden_item[v.external_id]]['comision'] -= Decimal(str(v.comision))
 
         ret_mp_total = sum((p['ret_mp'] for p in prod.values()), D0)
 
@@ -142,6 +207,7 @@ def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
         ganancia = antes_ads + p['ads']
         v = p['ventas']
         calc = (margen_calc or {}).get(item)
+        desglose, diag = _desglose(p, antes_ads, ganancia)
         filas.append({
             'item_id': item, 'titulo': titulo.get(item) or item,
             'unidades': int(p['unidades']), 'ventas': float(v),
@@ -154,6 +220,8 @@ def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
             'ads_pct': float(-p['ads'] / v * 100) if v else None,
             'margen_calc': (calc * 100 if calc is not None and calc <= 1.5 else calc),
             'sin_costo': p['cmv'] == 0,
+            'roi': float(ganancia / -p['cmv'] * 100) if p['cmv'] else None,
+            'desglose': desglose, **diag,
         })
     filas.sort(key=lambda f: -f['ventas'])
 
@@ -168,7 +236,9 @@ def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
             'unidades': 0, 'ventas': 0.0, 'cmv': 0.0, 'cargos_ml': 0.0, 'envios': 0.0,
             'impuestos': 0.0, 'ads': 0.0, 'antes_ads': float(resto), 'ganancia': float(resto),
             'margen_antes_ads': None, 'margen': None, 'ads_pct': None,
-            'margen_calc': None, 'sin_costo': False,
+            'margen_calc': None, 'sin_costo': False, 'roi': None,
+            'desglose': [], 'diagnostico': [], 'precio_35': None,
+            'precio_prom': None, 'ads_max_pct': None,
         })
 
     tot = lambda k: sum(f[k] for f in filas)
@@ -178,6 +248,7 @@ def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
     total['margen_antes_ads'] = total['antes_ads'] / v * 100 if v else None
     total['margen'] = total['ganancia'] / v * 100 if v else None
     total['ads_pct'] = -total['ads'] / v * 100 if v else None
+    total['roi'] = total['ganancia'] / -total['cmv'] * 100 if total['cmv'] else None
     return {
         'filas': filas, 'total': total, 'ads_fuente': ads_fuente,
         'tasa_impuestos_ml': float(-tasa_imp * 100),
