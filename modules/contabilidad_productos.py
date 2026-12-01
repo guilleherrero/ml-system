@@ -53,7 +53,7 @@ def _desglose(p: dict, antes_ads: Decimal, ganancia: Decimal):
     envio_neto = p['envios_ml'] + p['envio_cobrado'] + p['bonif_flex']
     lineas = [
         ('Mercadería', p['cmv']),
-        ('Comisión ML', p['comision']),
+        ('Comisión ML (estimada si ML todavía no la facturó)', p['comision']),
         ('Cargo fijo ML', p['cargo_fijo']),
         ('Cuotas sin interés', p['cuotas']),
         ('Envío (neto de lo que pagó el comprador y bonificó ML)', envio_neto),
@@ -61,10 +61,13 @@ def _desglose(p: dict, antes_ads: Decimal, ganancia: Decimal):
         ('Impuestos', p['impuestos']),
         ('Publicidad', p['ads']),
     ]
+    sin_ads = [l for l in lineas if l[0] != 'Publicidad']
     desglose = [{'concepto': n, 'por_unidad': float(m / u), 'pct': float(-m / v * 100)}
                 for n, m in lineas if m]
 
-    var = -(p['comision'] + p['cuotas'] + p['impuestos'] + p['ads']) / v
+    # Sin la publicidad: es una decisión aparte (tiene su propio techo abajo).
+    # Con ella adentro, un producto con 20% de ads pedía precios absurdos.
+    var = -(p['comision'] + p['cuotas'] + p['impuestos']) / v
     fijo_u = -(p['cmv'] + p['cargo_fijo'] + envio_neto + p['cadete']) / u
     den = 1 - var - OBJETIVO
     precio_35 = (fijo_u / den) if den > 0 else None
@@ -86,8 +89,9 @@ def _desglose(p: dict, antes_ads: Decimal, ganancia: Decimal):
                             f'ser ~${precio_35:,.0f} (hoy promedia ${precio_prom:,.0f}).'
                             .replace(',', '.'))
             if p['ads']:
-                diag.append(f'Además la publicidad suma {ads_pct * 100:.1f}% de costo.')
-        mayor = max(lineas, key=lambda l: -l[1])
+                diag.append(f'Y la publicidad ({ads_pct * 100:.1f}% de lo vendido) sale entera '
+                            f'del margen: a este precio no hay lugar para pagarla.')
+        mayor = max(sin_ads, key=lambda l: -l[1])
         diag.append(f'Lo que más pesa: {mayor[0].lower()} ({-mayor[1] / v * 100:.1f}% del precio).')
     return desglose, {'diagnostico': diag,
                       'precio_35': float(precio_35) if precio_35 else None,
