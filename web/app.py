@@ -18780,6 +18780,12 @@ def _job_contabilidad_import():
             fuentes += ('mp',)
         res = imp.importar_todo(acc.alias, hoy - _td(days=45), hoy,
                                 alias_mp=mp_de.get(acc.alias), fuentes=fuentes)
+        # Publicidad por día de consumo: con 10 días alcanza (ML corrige
+        # clics inválidos unos días después); la historia ya está cargada.
+        try:
+            res['ads'] = imp.importar_ads_consumo(acc.alias, hoy - _td(days=10), hoy)
+        except Exception as e:
+            res['ads'] = {'error': str(e)[:300]}
         app.logger.info('[contabilidad_import] %s: %s', acc.alias,
                         {k: (v.get('error') or v.get('nuevos')) for k, v in res.items()
                          if isinstance(v, dict)})

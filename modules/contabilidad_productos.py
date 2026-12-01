@@ -116,6 +116,28 @@ def _normalizar_anuncios(ads) -> list:
     return out
 
 
+def _anuncios_de_la_base(desde, hasta, cuenta_alias, res) -> list:
+    """Consumo de Product Ads del rango guardado por el importador (origen
+    ml_ads), con su campaña. Solo si el resumen ya usa consumo en ese rango;
+    si no, [] y la publicidad (facturada) se reparte por ventas."""
+    inicio = res.get('ads_por_consumo_desde')
+    if not inicio or date.fromisoformat(inicio) > desde:
+        return []
+    d0, d1 = _rango(desde, hasta)
+    with session_scope() as s:
+        q = (s.query(Movimiento.item_id, Movimiento.raw, Movimiento.monto)
+             .filter(Movimiento.origen == 'ml_ads', Movimiento.computable == True,  # noqa: E712
+                     Movimiento.fecha >= d0, Movimiento.fecha <= d1))
+        if cuenta_alias:
+            q = q.filter(Movimiento.cuenta_alias.in_(cont.cuentas_de(s, cuenta_alias)))
+        out = []
+        for item, raw, monto in q.all():
+            raw = raw if isinstance(raw, dict) else {}
+            out.append({'item_id': item, 'campana_id': raw.get('campana_id') or item,
+                        'campana': raw.get('campana') or '', 'gasto': -Decimal(str(monto or 0))})
+        return out
+
+
 def _fila_suelta(titulo: str, ads=D0, otro=D0) -> dict:
     ads, otro = Decimal(str(ads)), Decimal(str(otro))
     return {'item_id': '', 'titulo': titulo, 'unidades': 0, 'ventas': 0.0, 'cmv': 0.0,
@@ -227,6 +249,8 @@ def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
     # gasto: un día con una sola venta, esa publicación se comía toda la
     # publicidad del día (faja 01/12: 157% de sus ventas).
     ads_total = por_rubro.get('ADS_ML', D0)
+    if ads_por_item is None:
+        ads_por_item = _anuncios_de_la_base(desde, hasta, cuenta_alias, res)
     anuncios = _normalizar_anuncios(ads_por_item)
     gasto_camp, nombre_camp, items_camp = defaultdict(lambda: D0), {}, defaultdict(set)
     for a in anuncios:
@@ -245,7 +269,7 @@ def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
             ads_item[i] += gasto * vta / base
     ads_api_total = sum(gasto_camp.values(), D0)
     if anuncios:
-        ads_fuente = 'por campaña, repartida entre las publicaciones que vendieron'
+        ads_fuente = 'por consumo diario de cada campaña, repartida entre sus publicaciones que vendieron'
         # lo facturado por ML (signo -) contra lo registrado por la API (+)
         dif_ads = ads_total + ads_api_total
     else:

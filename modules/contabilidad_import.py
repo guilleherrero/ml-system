@@ -1284,6 +1284,89 @@ def importar_ml_ordenes(alias: str, desde: date, hasta: date,
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+# PUBLICIDAD — consumo diario de Product Ads
+# ══════════════════════════════════════════════════════════════════════════════
+
+ORIGEN_ML_ADS = 'ml_ads'
+
+
+def importar_ads_consumo(alias: str, desde: date, hasta: date) -> dict:
+    """
+    Gasto de Product Ads por publicación y por DÍA, desde las campañas.
+
+    ML no factura la publicidad el día que se consume sino al llegar a un
+    umbral: lo de fin de mes cae en la factura del mes siguiente (nov 2026:
+    facturado 420k, consumido 582k; sep–nov suman igual). Con el consumo
+    diario la publicidad queda en el mes en que se gastó, como en el panel.
+
+    Un movimiento por día y publicación (`ads-<día>-<item>`), idempotente:
+    si ML corrige un día (clics inválidos), se actualiza.
+    """
+    from core.account_manager import AccountManager
+    from modules import meli_ads_engine as eng
+
+    client = AccountManager().get_client(alias)
+    if client is None:
+        raise ValueError(f'No hay cuenta ML con alias "{alias}"')
+    client._ensure_token()
+    token = client.account.access_token
+
+    with _Run(alias, ORIGEN_ML_ADS, desde=desde, hasta=hasta) as run:
+        r = eng._ads_get('/advertising/advertisers', token,
+                         params={'product_id': 'PADS'}, api_version='1')
+        advs = ((r['data'] or {}).get('advertisers') or []) if r['ok'] else []
+        if not advs:
+            run.errores.append({'error': f'sin anunciante de Product Ads (HTTP {r["status"]})'})
+            return run.resultado()
+        a = advs[0]
+        base = (f"/marketplace/advertising/{a.get('site_id') or 'MLA'}"
+                f"/advertisers/{a.get('advertiser_id')}/product_ads")
+        camps, _ = eng._mkt_paginado(f'{base}/campaigns/search', token, {
+            'date_from': desde.isoformat(), 'date_to': hasta.isoformat()})
+        nombres = {c.get('id'): c.get('name') or '' for c in camps}
+
+        dia = desde
+        while dia <= hasta:
+            anuncios, st = eng._mkt_paginado(f'{base}/ads/search', token, {
+                'date_from': dia.isoformat(), 'date_to': dia.isoformat(), 'metrics': 'cost'})
+            run.paginas += 1
+            if st != 200 and not anuncios:
+                run.errores.append({'dia': str(dia), 'error': f'HTTP {st}'})
+                dia += timedelta(days=1)
+                continue
+            try:
+                with session_scope() as s:
+                    reglas = cargar_reglas(s)
+                    for ad in anuncios:
+                        costo = _dec((ad.get('metrics') or {}).get('cost')) or Decimal('0')
+                        item = str(ad.get('item_id') or '')
+                        if costo <= 0 or not item:
+                            continue
+                        run.leidos += 1
+                        cid = ad.get('campaign_id')
+                        est = upsert_movimiento(s, {
+                            'cuenta_alias': alias, 'origen': ORIGEN_ML_ADS,
+                            'external_id': f'ads-{dia.isoformat()}-{item}',
+                            'fecha': datetime.combine(dia, datetime.min.time()),
+                            'concepto': f'Product Ads — {(ad.get("title") or item)[:200]}',
+                            'subtipo': 'ADS_CONSUMO', 'monto': -costo,
+                            'item_id': item,
+                            'proveedor': f'campaña {nombres.get(cid) or cid}'[:120],
+                            'raw': {'campana_id': cid, 'campana': nombres.get(cid, '')},
+                            'rubro_sugerido': 'ADS_ML',
+                        }, reglas)
+                        if est == 'nuevo':
+                            run.nuevos += 1
+                        elif est == 'actualizado':
+                            run.actualizados += 1
+            except Exception as e:
+                run.errores.append({'dia': str(dia), 'error': str(e)[:250]})
+            dia += timedelta(days=1)
+        run.progreso(f'{run.nuevos} días/publicación nuevos')
+        return run.resultado()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 # ORQUESTADOR
 # ══════════════════════════════════════════════════════════════════════════════
 
@@ -1321,6 +1404,12 @@ def importar_todo(alias_ml: str, desde: date, hasta: date,
             salida['mp'] = importar_mp_pagos(destino, desde, hasta)
         except Exception as e:
             salida['mp'] = {'error': str(e)[:300]}
+
+    if 'ads' in fuentes:
+        try:
+            salida['ads'] = importar_ads_consumo(alias_ml, max(desde, hasta - timedelta(days=89)), hasta)
+        except Exception as e:
+            salida['ads'] = {'error': str(e)[:300]}
 
     # Ventas nuevas sin CMV = resultado inflado. Se valúan en el acto.
     if 'ordenes' in fuentes:

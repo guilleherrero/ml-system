@@ -742,7 +742,29 @@ def _mes_de_fecha(col=None):
 # Qué entra en "la operatoria de venta en ML": lo que nace de vender. Lo demás
 # que pasa por Mercado Pago (software, ARCA, Depiclub, transferencias,
 # retiros) es destino de la plata, no resultado de vender: va a Caja MP.
-ORIGENES_OPERATORIA = (ORIGEN_ML_ORDER, ORIGEN_ML_BILLING, ORIGEN_CMV, 'flex')
+ORIGENES_OPERATORIA = (ORIGEN_ML_ORDER, ORIGEN_ML_BILLING, ORIGEN_CMV, 'flex', 'ml_ads')
+
+
+def inicio_ads_consumo(session, aliases: list = None):
+    """
+    Desde qué fecha la publicidad se toma por CONSUMO diario (origen ml_ads)
+    en vez de por factura de ML. Es el primer mes completo con consumo
+    importado; antes de eso, lo facturado. None si no hay consumo.
+
+    Lo facturado después de esa fecha no suma: es el pago del consumo, que
+    ya está contado día por día. Si se sumaran los dos, la publicidad iría
+    doble.
+    """
+    q = session.query(func.min(Movimiento.fecha)).filter(Movimiento.origen == 'ml_ads')
+    if aliases:
+        q = q.filter(Movimiento.cuenta_alias.in_(aliases))
+    primero = q.scalar()
+    if primero is None:
+        return None
+    d = primero.date() if isinstance(primero, datetime) else primero
+    if d.day != 1:
+        d = date(d.year + (d.month == 12), d.month % 12 + 1, 1)
+    return datetime.combine(d, datetime.min.time())
 RUBROS_MP_OPERATORIA = ('ENVIO_COBRADO', 'ENVIO_ML', 'IIBB', 'PERCEP', 'RET_GAN', 'RET_IVA')
 RUBROS_MANUAL_OPERATORIA = ('CMV', 'IMPORT')
 
@@ -797,6 +819,16 @@ def resumen(desde: date, hasta: date, cuenta_alias: str = None,
                        Rubro.ambito, Rubro.orden))
         if cuenta_alias:
             q = q.filter(Movimiento.cuenta_alias.in_(cuentas_de(s, cuenta_alias)))
+        # Publicidad: por consumo diario desde que lo hay, por factura antes
+        inicio_ads = inicio_ads_consumo(s, cuentas_de(s, cuenta_alias) if cuenta_alias else None)
+        if inicio_ads is not None:
+            q = q.filter(~and_(Movimiento.origen == ORIGEN_ML_BILLING,
+                               func.coalesce(Rubro.codigo, '') == 'ADS_ML',
+                               Movimiento.fecha >= inicio_ads))
+            q = q.filter(~and_(Movimiento.origen == 'ml_ads',
+                               Movimiento.fecha < inicio_ads))
+        else:
+            q = q.filter(Movimiento.origen != 'ml_ads')
         if solo_operatoria:
             q = q.filter(or_(
                 Movimiento.origen.in_(ORIGENES_OPERATORIA),
@@ -908,6 +940,7 @@ def resumen(desde: date, hasta: date, cuenta_alias: str = None,
             'criterio': 'caja_pura',
             'vista': 'neto' if incluir_costos else 'bruto',
             'alcance': 'operatoria_ml' if solo_operatoria else 'todo',
+            'ads_por_consumo_desde': inicio_ads.date().isoformat() if inicio_ads else None,
             'totales': {k: float(v) for k, v in totales.items()},
             'margen_pct': margen_pct,
             'roi_pct': roi_pct,

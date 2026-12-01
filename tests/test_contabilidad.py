@@ -1723,6 +1723,44 @@ def test_publicidad_por_campania():
           'el total sigue cerrando con el resumen y con lo facturado de publicidad')
 
 
+def test_publicidad_por_consumo():
+    seccion('Publicidad por día de consumo, no por fecha de factura')
+    from web.models_contabilidad import ORIGEN_ML_BILLING
+    from modules import contabilidad_productos as cp
+    c = 'CuentaConsumo'
+
+    def ads(ext, fecha, monto, origen='ml_ads', item='MLA5'):
+        return {'cuenta_alias': c, 'origen': origen, 'external_id': ext, 'fecha': fecha,
+                'monto': monto, 'item_id': item, 'subtipo': 'PADS', 'rubro_sugerido': 'ADS_ML',
+                'raw': {'campana_id': 7, 'campana': 'X'}}
+
+    def ads_nov():
+        r = cont.resumen(date(2026, 11, 1), date(2026, 11, 30), c)
+        return sum(x['total'] for x in r['por_rubro'] if x['codigo'] == 'ADS_ML'), r
+
+    with webdb.session_scope() as s:
+        reglas = cont.cargar_reglas(s)
+        cont.upsert_movimiento(s, {'cuenta_alias': c, 'origen': ORIGEN_ML_ORDER, 'external_id': 'o5',
+                                   'order_id': 'o5', 'item_id': 'MLA5', 'subtipo': 'VENTA',
+                                   'fecha': datetime(2026, 11, 10), 'monto': 50000,
+                                   'rubro_sugerido': 'VTA_ML'}, reglas)
+        cont.upsert_movimiento(s, ads('fact', datetime(2026, 11, 3), -4500, ORIGEN_ML_BILLING, None), reglas)
+        cont.upsert_movimiento(s, ads('ads-1102', datetime(2026, 11, 2), -3000), reglas)
+        cont.upsert_movimiento(s, ads('ads-1120', datetime(2026, 11, 20), -2000), reglas)
+    tot, _ = ads_nov()
+    check(tot == -4500, 'si el consumo no cubre el mes entero, ese mes sigue con lo facturado', str(tot))
+
+    with webdb.session_scope() as s:
+        cont.upsert_movimiento(s, ads('ads-1001', datetime(2026, 10, 1), -100), cont.cargar_reglas(s))
+    tot, r = ads_nov()
+    check(tot == -5000 and r['ads_por_consumo_desde'] == '2026-10-01',
+          'con consumo desde antes, el mes usa el consumo diario y la factura no suma doble', str(tot))
+    pp = cp.margen_por_producto(date(2026, 11, 1), date(2026, 11, 30), c)
+    f = [x for x in pp['filas'] if x['item_id'] == 'MLA5'][0]
+    check(f['ads'] == -5000 and not any('diferencia' in x['titulo'] for x in pp['filas']),
+          'por producto toma el mismo consumo, sin fila de diferencia', str(f['ads']))
+
+
 def test_claves_periodo_billing():
     seccion('Períodos de facturación de ML (cierre el 10)')
     from modules.contabilidad_import import _claves_periodo as k
@@ -1830,6 +1868,7 @@ def main():
     test_envio_del_comprador_separado()
     test_filtro_cuenta_incluye_su_mp()
     test_publicidad_por_campania()
+    test_publicidad_por_consumo()
 
     print('\n' + '═' * 70)
     print(f'PASARON: {len(PASADOS)}    FALLARON: {len(FALLOS)}')

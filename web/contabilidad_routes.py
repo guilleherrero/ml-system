@@ -584,36 +584,6 @@ def cierre_periodo():
     )
 
 
-def _ads_por_item(alias: str, desde: date, hasta: date) -> list:
-    """Anuncios de Product Ads del rango con su campaña y gasto (API de ML):
-    [{item_id, campana_id, campana, gasto}]. Vacío si no se puede leer: la
-    pantalla reparte entonces por ventas."""
-    try:
-        from core.account_manager import AccountManager
-        from modules import meli_ads_engine as eng
-        client = AccountManager().get_client(alias)
-        token = client.account.access_token
-        r = eng._ads_get('/advertising/advertisers', token,
-                         params={'product_id': 'PADS'}, api_version='1')
-        advs = ((r['data'] or {}).get('advertisers') or []) if r['ok'] else []
-        if not advs:
-            return []
-        a = advs[0]
-        base = (f"/marketplace/advertising/{a.get('site_id') or 'MLA'}"
-                f"/advertisers/{a.get('advertiser_id')}/product_ads")
-        rango = {'date_from': desde.isoformat(), 'date_to': hasta.isoformat()}
-        camps, _ = eng._mkt_paginado(f'{base}/campaigns/search', token, rango)
-        nombres = {c.get('id'): c.get('name') or '' for c in camps}
-        anuncios, _ = eng._mkt_paginado(f'{base}/ads/search', token, {**rango, 'metrics': 'cost'})
-        return [{'item_id': str(ad.get('item_id') or ''),
-                 'campana_id': ad.get('campaign_id'),
-                 'campana': nombres.get(ad.get('campaign_id'), ''),
-                 'gasto': float((ad.get('metrics') or {}).get('cost') or 0)}
-                for ad in anuncios]
-    except Exception:
-        return []
-
-
 def _margen_calculadora(alias: str) -> dict:
     """Margen de la calculadora de cada publicación (análisis diario)."""
     try:
@@ -635,11 +605,11 @@ def productos():
     desde, hasta = _rango_pedido()
     cuenta = request.args.get('cuenta') or None
     aliases = [cuenta] if cuenta else cont.listar_cuentas()
-    ads, calc = [], {}
+    calc = {}
     for al in aliases:
-        ads += _ads_por_item(al, desde, hasta)
         calc.update(_margen_calculadora(al))
-    datos = cp.margen_por_producto(desde, hasta, cuenta, ads_por_item=ads, margen_calc=calc)
+    # La publicidad sale del consumo diario ya importado (origen ml_ads)
+    datos = cp.margen_por_producto(desde, hasta, cuenta, margen_calc=calc)
     hoy = date.today()
     return render_template('contabilidad_productos.html', datos=datos,
                            desde=desde.isoformat(), hasta=hasta.isoformat(),
