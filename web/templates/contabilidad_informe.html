@@ -50,8 +50,10 @@
 
   .prod td { font-size: 8.5pt; }
   .prod td { padding-top: 2.5px; padding-bottom: 2.5px; }
-  .prod .tit { max-width: 78mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .prod .mla { color: var(--suave); font-size: 7pt; margin-left: 4px; }
+  .prod .tit { width: 84mm; max-width: 84mm; }
+  .prod .tit div { display: flex; gap: 6px; align-items: baseline; }
+  .prod .tit .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .prod .mla { color: var(--suave); font-size: 7pt; flex: none; }
   .prod tfoot td { font-weight: 700; border-top: 1px solid var(--tinta); border-bottom: none; }
   .bajo { color: var(--neg); font-weight: 600; }
 
@@ -142,6 +144,17 @@
   </table>
   {% endif %}
 
+  <div class="notas">
+    <strong>Notas</strong>
+    <ul>
+      <li>Ventas, cargos y envíos de MercadoLibre y Mercado Pago; no se usan las facturas emitidas a clientes. Cada cargo se imputa al mes de su venta.</li>
+      <li>Margen y % sobre ventas de producto (sin el envío que paga el comprador). ROI = ganancia ÷ costo de la mercadería vendida.</li>
+      <li>Cadete Flex: costo promedio de $6.000 por envío Flex. Impuestos: IIBB y percepciones que cobra ML, repartidos entre las ventas que los generaron, más las retenciones de Mercado Pago.</li>
+      {% if resumen.ads_por_consumo_desde %}<li>Publicidad por día de consumo (Product Ads) desde {{ resumen.ads_por_consumo_desde | fecha_corta }}; antes, por lo facturado.</li>{% endif %}
+      {% for a in resumen.advertencias %}<li>{{ a.texto }}</li>{% endfor %}
+    </ul>
+  </div>
+
   <h2 class="salto">Resultado por producto</h2>
   {% set vendidos = prod.filas | selectattr('ventas') | list %}
   {% set sueltas = prod.filas | rejectattr('ventas') | list %}
@@ -153,7 +166,7 @@
     <tbody>
       {% for f in vendidos %}
       <tr>
-        <td class="tit" title="{{ f.titulo }}">{{ f.titulo[:52] }}<span class="mla">{{ f.item_id }}{% if f.sin_costo %} · sin costo{% endif %}</span></td>
+        <td class="tit" title="{{ f.titulo }}"><div><span class="t">{{ f.titulo }}</span><span class="mla">{{ f.item_id }}{% if f.sin_costo %} · sin costo{% endif %}</span></div></td>
         <td class="n">{{ f.unidades }}</td>
         <td class="n">{{ f.ventas | pesos }}</td>
         <td class="n">{% if f.margen_antes_ads is not none %}{{ f.margen_antes_ads | pct }}{% endif %}</td>
@@ -179,16 +192,6 @@
   </table>
   <div class="notas" style="margin-top:6px;border:none;padding:0">En rojo, los productos por debajo del 35% de margen objetivo.</div>
 
-  <div class="notas">
-    <strong>Notas</strong>
-    <ul>
-      <li>Ventas, cargos y envíos de MercadoLibre y Mercado Pago; no se usan las facturas emitidas a clientes. Cada cargo se imputa al mes de su venta.</li>
-      <li>Margen y % sobre ventas de producto (sin el envío que paga el comprador). ROI = ganancia ÷ costo de la mercadería vendida.</li>
-      <li>Cadete Flex: costo promedio de $6.000 por envío Flex. Impuestos: IIBB y percepciones que cobra ML, repartidos entre las ventas que los generaron, más las retenciones de Mercado Pago.</li>
-      {% if resumen.ads_por_consumo_desde %}<li>Publicidad por día de consumo (Product Ads) desde {{ resumen.ads_por_consumo_desde | fecha_corta }}; antes, por lo facturado.</li>{% endif %}
-      {% for a in resumen.advertencias %}<li>{{ a.texto }}</li>{% endfor %}
-    </ul>
-  </div>
 </div>
 {% if auto %}<script>addEventListener('load', function () { setTimeout(function () { window.print(); }, 300); });</script>{% endif %}
 </body>
