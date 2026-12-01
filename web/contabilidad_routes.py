@@ -94,11 +94,18 @@ def _fecha(valor, default):
 
 def _rango_pedido():
     """
-    Rango del request. Por defecto: 1 de enero del año en curso hasta hoy, que
-    es la pregunta que originó todo esto.
+    Rango del request. `mes=YYYY-MM` manda sobre desde/hasta. Por defecto: el
+    mes en curso, que es como se lee el negocio.
     """
+    import calendar
     hoy = date.today()
-    desde = _fecha(request.args.get('desde'), date(hoy.year, 1, 1))
+    mes = (request.args.get('mes') or '').strip()
+    try:
+        y, m = (int(x) for x in mes.split('-'))
+        return date(y, m, 1), date(y, m, calendar.monthrange(y, m)[1])
+    except ValueError:
+        pass
+    desde = _fecha(request.args.get('desde'), hoy.replace(day=1))
     hasta = _fecha(request.args.get('hasta'), hoy)
     if hasta < desde:
         desde, hasta = hasta, desde
@@ -123,6 +130,12 @@ def dashboard():
     cuenta = request.args.get('cuenta') or None
     vista = request.args.get('vista') or 'neto'
     incluir_costos = vista != 'bruto'
+
+    # Valúa las ventas que entraron sin CMV (barato: saltea las ya valuadas)
+    try:
+        cierre.aplicar_cmv(desde, hasta, cuenta, solo_faltantes=True)
+    except Exception:
+        pass
 
     resumen = cont.resumen(desde, hasta, cuenta, incluir_costos=incluir_costos)
     por_cuenta = []

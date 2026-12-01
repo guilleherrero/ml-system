@@ -123,9 +123,19 @@ def _ventanas(desde: date, hasta: date, dias: int = 7):
 
 
 def _claves_periodo(desde: date, hasta: date):
-    """Keys de período de billing: siempre el primer día de cada mes."""
+    """
+    Keys de período de billing: siempre el primer día de cada mes.
+
+    ML cierra el 10: la key 2026-12-01 junta los cargos del 11/11 al 10/12.
+    Si el rango pasa del día 10, hace falta la key del mes siguiente o se
+    pierden las comisiones y envíos desde el 11 (pasaba: nov sin cargos
+    después del 10/11 aunque la importación corrió el 17).
+    """
     y, m = desde.year, desde.month
-    while (y, m) <= (hasta.year, hasta.month):
+    hy, hm = hasta.year, hasta.month
+    if hasta.day > 10:
+        hy, hm = (hy + 1, 1) if hm == 12 else (hy, hm + 1)
+    while (y, m) <= (hy, hm):
         yield f'{y:04d}-{m:02d}-01'
         m += 1
         if m > 12:
@@ -1176,5 +1186,13 @@ def importar_todo(alias_ml: str, desde: date, hasta: date,
             salida['mp'] = importar_mp_pagos(destino, desde, hasta)
         except Exception as e:
             salida['mp'] = {'error': str(e)[:300]}
+
+    # Ventas nuevas sin CMV = resultado inflado. Se valúan en el acto.
+    if 'ordenes' in fuentes:
+        try:
+            from modules.contabilidad_cierre import aplicar_cmv
+            salida['cmv'] = aplicar_cmv(desde, hasta, alias_ml)
+        except Exception as e:
+            salida['cmv'] = {'error': str(e)[:300]}
 
     return salida

@@ -586,6 +586,9 @@ def test_costos_y_cmv():
     res_cmv2 = cierre.aplicar_cmv(date(2026, 9, 1), date(2026, 9, 30))
     check(res_cmv2['generados'] == 0,
           'volver a aplicar el CMV no duplica')
+    res_cmv3 = cierre.aplicar_cmv(date(2026, 9, 1), date(2026, 9, 30), solo_faltantes=True)
+    check(res_cmv3['generados'] == 0 and res_cmv3['actualizados'] == 0,
+          'la pasada rápida saltea las ventas ya valuadas', str(res_cmv3))
     with webdb.session_scope() as s:
         check(s.query(Movimiento).filter_by(origen=ORIGEN_CMV).count() == 1,
               'hay un solo movimiento de CMV')
@@ -1538,12 +1541,64 @@ def test_conciliar_estado_cuenta_ml():
           'el total facturado es cargos + percepciones')
 
 
+def test_claves_periodo_billing():
+    seccion('Períodos de facturación de ML (cierre el 10)')
+    from modules.contabilidad_import import _claves_periodo as k
+    check(list(k(date(2026, 9, 1), date(2026, 11, 17)))[-1] == '2026-12-01',
+          'pasado el 10 se pide el período siguiente (cargos del 11 en adelante)')
+    check(list(k(date(2026, 11, 1), date(2026, 11, 10))) == ['2026-11-01'],
+          'hasta el 10 alcanza con el período del mes')
+
+
+def test_impuestos_devengados():
+    seccion('Impuestos de ML repartidos entre las ventas que los generaron')
+    from web.models_contabilidad import ORIGEN_ML_BILLING
+    c = 'CuentaImp'
+
+    def mov(ext, fecha, monto, rubro, origen=ORIGEN_ML_ORDER, periodo=None):
+        return {'cuenta_alias': c, 'origen': origen, 'external_id': ext,
+                'fecha': fecha, 'monto': monto, 'rubro_sugerido': rubro,
+                'concepto': ext, 'subtipo': 'VENTA' if rubro == 'VTA_ML' else 'CIVA',
+                'periodo': periodo}
+
+    lote = [
+        mov('v1', datetime(2026, 10, 20), 1000, 'VTA_ML'),
+        mov('v2', datetime(2026, 11, 5), 1000, 'VTA_ML'),
+        mov('v3', datetime(2026, 11, 20), 2000, 'VTA_ML'),   # aún sin facturar
+        # ML cobra el 11/11 las percepciones de las ventas del 11/10 al 10/11
+        mov('p1', datetime(2026, 11, 11), -110, 'PERCEP', ORIGEN_ML_BILLING, '2026-11'),
+    ]
+    with webdb.session_scope() as s:
+        reglas = cont.cargar_reglas(s)
+        for d in lote:
+            cont.upsert_movimiento(s, d, reglas)
+
+    def percep(d1, d2):
+        r = cont.resumen(d1, d2, c)
+        return sum(x['total'] for x in r['por_rubro'] if x['codigo'] == 'PERCEP'), r
+
+    oct_, _ = percep(date(2026, 10, 1), date(2026, 10, 31))
+    check(abs(oct_ + 55) < 0.01, 'octubre lleva la mitad del cobro del 11/11 (su venta)',
+          f'oct: {oct_}')
+    nov, r = percep(date(2026, 11, 1), date(2026, 11, 30))
+    # 55 reales (venta del 5/11) + 110 estimados (venta del 20/11 al 5,5%)
+    check(abs(nov + 165) < 0.01, 'noviembre: real de su venta + estimado de lo no facturado',
+          f'nov: {nov}')
+    check(abs(r['impuestos_estimados'] + 110) < 0.01 and
+          any('estimados' in a['texto'] for a in r['advertencias']),
+          'lo estimado se informa con aviso')
+    total, _ = percep(date(2026, 10, 1), date(2026, 10, 31))
+    caja = cont.listar_movimientos(date(2026, 11, 11), date(2026, 11, 11), cuenta_alias=c)
+    check(abs(caja['suma'] + 110) < 0.01, 'el libro sigue mostrando el cobro real del día 11')
+
+
 def main():
     print('═' * 70)
     print('TESTS DEL SISTEMA CONTABLE')
     print('═' * 70)
 
     test_semilla()
+    test_claves_periodo_billing()
     test_direccion_mp()
     test_signos_billing()
     test_ordenes()
@@ -1568,6 +1623,7 @@ def main():
     test_reclasificar_billing_por_subtipo()
     test_debito_de_factura_ml_no_duplica()
     test_conciliar_estado_cuenta_ml()
+    test_impuestos_devengados()
 
     print('\n' + '═' * 70)
     print(f'PASARON: {len(PASADOS)}    FALLARON: {len(FALLOS)}')

@@ -70,7 +70,8 @@ def costo_vigente(session, item_id: str, fecha: date, variacion: str = ''):
     return q.first()
 
 
-def aplicar_cmv(desde: date, hasta: date, cuenta_alias: str = None) -> dict:
+def aplicar_cmv(desde: date, hasta: date, cuenta_alias: str = None,
+                solo_faltantes: bool = False) -> dict:
     """
     Genera (o actualiza) un movimiento de CMV por cada venta del rango.
 
@@ -80,6 +81,11 @@ def aplicar_cmv(desde: date, hasta: date, cuenta_alias: str = None) -> dict:
 
     Devuelve cuántas ventas quedaron sin costo: ese número es la medida de
     cuánto le falta al resultado para ser confiable.
+
+    `solo_faltantes=True` saltea las ventas que ya tienen su CMV: es la pasada
+    barata que corre al abrir el resumen, para que las ventas importadas
+    después de cargar los costos no queden sin costo (pasaba: oct y nov
+    daban CMV $0 con todos los costos cargados).
     """
     with session_scope() as s:
         rubro_cmv = rubro_id_por_codigo(s, 'CMV')
@@ -95,11 +101,18 @@ def aplicar_cmv(desde: date, hasta: date, cuenta_alias: str = None) -> dict:
         if cuenta_alias:
             q = q.filter(Movimiento.cuenta_alias == cuenta_alias)
 
+        ya_valuadas = set()
+        if solo_faltantes:
+            ya_valuadas = {e for (e,) in s.query(Movimiento.external_id)
+                           .filter(Movimiento.origen == ORIGEN_CMV)}
+
         generados = actualizados = sin_costo = 0
         faltantes = {}
         total_cmv = Decimal('0')
 
-        for venta in q.yield_per(500):
+        for venta in q.all():
+            if f'cmv-{venta.order_id}-{venta.item_id}' in ya_valuadas:
+                continue
             cantidad = venta.cantidad or 1
             costo = costo_vigente(s, venta.item_id, venta.fecha.date())
 

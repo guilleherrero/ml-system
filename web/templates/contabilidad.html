@@ -6,7 +6,7 @@
 {% include "_contabilidad_estilos.html" %}
 
 {% set activa = "resumen" %}
-{% set subtitulo = "Criterio caja pura — lo que entró y salió, bruto. " ~ ("Cuenta: " ~ resumen.cuenta if resumen.cuenta != "TODAS" else "Todas las cuentas") %}
+{% set subtitulo = "Resultado del mes por sus ventas: IIBB y percepciones de ML imputados a las ventas que los generaron. " ~ ("Cuenta: " ~ resumen.cuenta if resumen.cuenta != "TODAS" else "Todas las cuentas") %}
 {% include "_contabilidad_tabs.html" %}
 
 {% for aviso in resumen.advertencias %}
@@ -29,6 +29,18 @@
 
 <!-- ── Filtros ─────────────────────────────────────────────── -->
 <form method="get" class="cont-filtros">
+  {% set _m = desde[:7] %}{% set _y = _m[:4]|int %}{% set _mm = _m[5:]|int %}
+  <div>
+    <label for="mes">Mes</label>
+    <div class="d-flex gap-1">
+      <a class="app-btn app-btn-secondary" title="Mes anterior"
+         href="?mes={{ '%04d-%02d'|format(_y - 1 if _mm == 1 else _y, 12 if _mm == 1 else _mm - 1) }}&cuenta={{ cuenta_sel }}&vista={{ vista }}"><i class="bi bi-chevron-left"></i></a>
+      <input type="month" id="mes" value="{{ _m }}"
+             onchange="location.search='?mes='+this.value+'&cuenta={{ cuenta_sel }}&vista={{ vista }}'">
+      <a class="app-btn app-btn-secondary" title="Mes siguiente"
+         href="?mes={{ '%04d-%02d'|format(_y + 1 if _mm == 12 else _y, 1 if _mm == 12 else _mm + 1) }}&cuenta={{ cuenta_sel }}&vista={{ vista }}"><i class="bi bi-chevron-right"></i></a>
+    </div>
+  </div>
   <div>
     <label for="desde">Desde</label>
     <input type="date" id="desde" name="desde" value="{{ desde }}">
@@ -52,8 +64,8 @@
   </button>
   <div class="cont-rangos ms-auto">
     {% set anio = desde[:4]|int %}
-    <a href="?desde={{ anio }}-01-01&hasta={{ hasta }}&cuenta={{ cuenta_sel }}&vista={{ vista }}">Año en curso</a>
-    <a href="?desde={{ hasta[:7] }}-01&hasta={{ hasta }}&cuenta={{ cuenta_sel }}&vista={{ vista }}">Este mes</a>
+    <a href="?desde={{ anio }}-01-01&hasta={{ anio }}-12-31&cuenta={{ cuenta_sel }}&vista={{ vista }}">Año en curso</a>
+    <a href="?cuenta={{ cuenta_sel }}&vista={{ vista }}">Este mes</a>
     <a href="?desde={{ anio - 1 }}-01-01&hasta={{ anio - 1 }}-12-31&cuenta={{ cuenta_sel }}&vista={{ vista }}">{{ anio - 1 }}</a>
   </div>
 </form>

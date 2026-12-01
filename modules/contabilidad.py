@@ -757,6 +757,9 @@ def resumen(desde: date, hasta: date, cuenta_alias: str = None,
              .filter(Movimiento.fecha >= datetime.combine(desde, datetime.min.time()))
              .filter(Movimiento.fecha <= datetime.combine(hasta, datetime.max.time()))
              .filter(Movimiento.computable == True)  # noqa: E712
+             .filter(or_(Movimiento.origen != ORIGEN_ML_BILLING,
+                         Rubro.codigo == None,  # noqa: E711
+                         ~Rubro.codigo.in_(IMPUESTOS_EN_BLOQUE)))
              .group_by(anio_sql, mes_num_sql, Rubro.codigo, Rubro.nombre,
                        Rubro.tipo, Rubro.grupo, Rubro.afecta_resultado,
                        Rubro.ambito, Rubro.orden))
@@ -764,6 +767,8 @@ def resumen(desde: date, hasta: date, cuenta_alias: str = None,
             q = q.filter(Movimiento.cuenta_alias == cuenta_alias)
 
         filas = q.all()
+        devengo = _impuestos_devengados(s, desde, hasta, cuenta_alias)
+        filas += devengo['filas']
 
         por_rubro = {}
         por_mes = OrderedDict((p, {'resultado': Decimal('0'),
@@ -856,8 +861,134 @@ def resumen(desde: date, hasta: date, cuenta_alias: str = None,
             ],
             'pendientes_de_clasificar': cant_sin_clasif,
             # Aviso honesto: sin COGS el resultado no es ganancia real
-            'advertencias': _advertencias(totales, cant_sin_clasif, incluir_costos),
+            'advertencias': (_advertencias(totales, cant_sin_clasif, incluir_costos)
+                             + devengo['avisos']),
+            'impuestos_estimados': devengo['estimado'],
         }
+
+
+# Percepciones e IIBB que ML cobra TODAS JUNTAS el día 11, por las ventas del
+# 11 del mes anterior al 10 de ese mes (verificado contra el estado de cuenta:
+# ~4% IIBB + ~7,3% percepción IVA de lo vendido en esa ventana, jun–nov 2026).
+# En caja caen en el mes del cobro; para ver el mes real se reparten entre las
+# ventas que los generaron. El libro sigue mostrando la fecha real del cobro.
+IMPUESTOS_EN_BLOQUE = ('IIBB', 'PERCEP')
+
+
+def _mes_mas(y: int, m: int, n: int) -> tuple:
+    t = y * 12 + (m - 1) + n
+    return t // 12, t % 12 + 1
+
+
+def _ventana_periodo(y: int, m: int) -> tuple:
+    """Ventana de ventas del período de facturación de ML que cierra el 10/m."""
+    py, pm = _mes_mas(y, m, -1)
+    return date(py, pm, 11), date(y, m, 10)
+
+
+def _impuestos_devengados(s, desde: date, hasta: date, cuenta_alias: str = None) -> dict:
+    """
+    Reparte los impuestos cobrados en bloque entre las ventas que los
+    generaron, mes por mes, para el rango pedido.
+
+    Si la ventana todavía no se facturó (las ventas del 11 en adelante del mes
+    en curso: ML las cobra el 11 del mes siguiente), se ESTIMA con la tasa del
+    último período facturado y se avisa. Sin eso, el mes en curso se vería
+    sin impuestos y con una ganancia que no existe.
+
+    Devuelve filas con la misma forma que la consulta de `resumen`.
+    """
+    rubros = {r.codigo: r for r in s.query(Rubro)
+              .filter(Rubro.codigo.in_(IMPUESTOS_EN_BLOQUE))}
+    if not rubros:
+        return {'filas': [], 'avisos': [], 'estimado': 0.0}
+    vta_id = rubro_id_por_codigo(s, 'VTA_ML')
+
+    def _ventas(d1, d2, por_mes=False):
+        anio_sql, mes_sql = _mes_de_fecha()
+        cols = (anio_sql, mes_sql) if por_mes else ()
+        q = (s.query(*cols, func.sum(Movimiento.monto))
+             .filter(Movimiento.rubro_id == vta_id)
+             .filter(Movimiento.computable == True)  # noqa: E712
+             .filter(Movimiento.fecha >= datetime.combine(d1, datetime.min.time()))
+             .filter(Movimiento.fecha <= datetime.combine(d2, datetime.max.time())))
+        if cuenta_alias:
+            q = q.filter(Movimiento.cuenta_alias == cuenta_alias)
+        if por_mes:
+            return {(int(a), int(m)): Decimal(str(t or 0))
+                    for a, m, t in q.group_by(anio_sql, mes_sql).all()}
+        return Decimal(str(q.scalar() or 0))
+
+    # Lo cobrado en bloque, por período de facturación ('YYYY-MM') y rubro
+    q = (s.query(Movimiento.periodo, Rubro.codigo,
+                 func.sum(Movimiento.monto), func.count(Movimiento.id))
+         .join(Rubro, Movimiento.rubro_id == Rubro.id)
+         .filter(Movimiento.origen == ORIGEN_ML_BILLING)
+         .filter(Movimiento.computable == True)  # noqa: E712
+         .filter(Rubro.codigo.in_(IMPUESTOS_EN_BLOQUE))
+         .group_by(Movimiento.periodo, Rubro.codigo))
+    if cuenta_alias:
+        q = q.filter(Movimiento.cuenta_alias == cuenta_alias)
+    cobrado = {}
+    for periodo, codigo, total, cant in q.all():
+        cobrado.setdefault(periodo, {})[codigo] = (Decimal(str(total or 0)), cant)
+
+    # Tasa del último período facturado, para estimar lo que falta facturar
+    tasa = {}
+    for periodo in sorted(cobrado, reverse=True):
+        y, m = (int(x) for x in periodo.split('-'))
+        base = _ventas(*_ventana_periodo(y, m))
+        if base > 0:
+            tasa = {c: tot / base for c, (tot, _) in cobrado[periodo].items()}
+            break
+
+    filas, estimado = [], Decimal('0')
+    y, m = desde.year, desde.month
+    fin = _mes_mas(hasta.year, hasta.month, 1)
+    while (y, m) <= fin:
+        v1, v2 = _ventana_periodo(y, m)
+        r1, r2 = max(v1, desde), min(v2, hasta)
+        if r1 <= r2:
+            periodo = f'{y:04d}-{m:02d}'
+            base = _ventas(v1, v2)
+            reales = cobrado.get(periodo)
+            if reales:
+                montos = {c: tot for c, (tot, _) in reales.items()}
+                cants = {c: n for c, (_, n) in reales.items()}
+            else:
+                montos = {c: -abs(t) * base for c, t in tasa.items()}
+                cants = {}
+            if base > 0:
+                for (pa, pm), vend in sorted(_ventas(r1, r2, por_mes=True).items()):
+                    for codigo, total in montos.items():
+                        parte = total * vend / base
+                        if not parte:
+                            continue
+                        if not reales:
+                            estimado += parte
+                        r = rubros[codigo]
+                        # la cantidad de cargos se cuenta una vez por período
+                        filas.append((pa, pm, r.codigo, r.nombre, r.tipo, r.grupo,
+                                      r.afecta_resultado, r.ambito, r.orden,
+                                      parte, cants.pop(codigo, 0)))
+            elif reales and desde <= date(y, m, 11) <= hasta:
+                # Cobrado sin ventas en la ventana: queda en la fecha del cobro
+                for codigo, (total, cant) in reales.items():
+                    r = rubros[codigo]
+                    filas.append((y, m, r.codigo, r.nombre, r.tipo, r.grupo,
+                                  r.afecta_resultado, r.ambito, r.orden, total, cant))
+        y, m = _mes_mas(y, m, 1)
+
+    avisos = []
+    if estimado:
+        avisos.append({
+            'nivel': 'info',
+            'texto': (f'Impuestos estimados: ${-estimado:,.0f}'.replace(',', '.')
+                      + ' de IIBB y percepciones de ventas que ML todavía no '
+                        'facturó (los cobra el día 11). Se calculan con la tasa '
+                        'del último período y se reemplazan por el real al importarlo.'),
+        })
+    return {'filas': filas, 'avisos': avisos, 'estimado': float(estimado)}
 
 
 def _advertencias(totales: dict, cant_sin_clasif: int,

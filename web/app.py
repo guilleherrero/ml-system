@@ -18761,6 +18761,22 @@ def _job_reclamos_avisos():
         save_json(path, estado)
 
 
+def _job_contabilidad_import():
+    """Todos los días: trae ventas, facturación y percepciones de los últimos
+    45 días (cubre el período de ML que cierra el 10) y valúa el CMV. Sin
+    esto la contabilidad solo se actualizaba a mano y quedaba vieja."""
+    from datetime import date as _d, timedelta as _td
+    from core.account_manager import AccountManager
+    from modules import contabilidad_import as imp
+    hoy = _d.today()
+    for acc in [a for a in AccountManager().list_accounts() if a.active]:
+        res = imp.importar_todo(acc.alias, hoy - _td(days=45), hoy,
+                                fuentes=('ordenes', 'billing', 'percepciones'))
+        app.logger.info('[contabilidad_import] %s: %s', acc.alias,
+                        {k: (v.get('error') or v.get('nuevos')) for k, v in res.items()
+                         if isinstance(v, dict)})
+
+
 def _enviar_mensajes_auto(alias):
     """Envía el mensaje automático a compradores de órdenes pagas nuevas.
 
@@ -19044,7 +19060,15 @@ def _start_scheduler():
             description='Avisa por Telegram los reclamos nuevos y los que vencen en menos de 24 h.',
         )
 
-        # Job 11 — Mensajes automáticos post-venta (DESHABILITADO — API /messages/orders 404)
+        # Job 11 — Contabilidad al día: importación diaria 05:30 ART
+        jm.register_job(
+            'contabilidad_import', _job_contabilidad_import,
+            CronTrigger(hour=5, minute=30, timezone='America/Argentina/Buenos_Aires'),
+            name='Contabilidad — importación diaria',
+            description='Trae ventas, facturación y percepciones de ML de los últimos 45 días y valúa el costo de mercadería.',
+        )
+
+        # Job 12 — Mensajes automáticos post-venta (DESHABILITADO — API /messages/orders 404)
         # Requiere habilitación especial por parte de ML para la app.
         # Re-habilitar cuando ML apruebe el acceso a la API de mensajes post-venta.
 
