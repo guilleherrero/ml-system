@@ -878,9 +878,12 @@ def resumen(desde: date, hasta: date, cuenta_alias: str = None,
                         else:
                             por_mes[mes]['egresos'] += total
 
-        ingresos = totales['ingresos']
-        margen_pct = (float(totales['resultado'] / ingresos * 100)
-                      if ingresos else None)
+        # Margen sobre la venta de PRODUCTO: el envío que paga el comprador
+        # entra y sale (ML lo cobra igual), no es venta y achicaba el margen.
+        ventas_producto = sum((Decimal(str(r['total'])) for c, r in por_rubro.items()
+                               if c in ('VTA_ML', 'VTA_OTRO')), Decimal('0'))
+        base = ventas_producto or totales['ingresos']
+        margen_pct = (float(totales['resultado'] / base * 100) if base else None)
 
         return {
             'desde': desde.isoformat(),
@@ -891,6 +894,7 @@ def resumen(desde: date, hasta: date, cuenta_alias: str = None,
             'alcance': 'operatoria_ml' if solo_operatoria else 'todo',
             'totales': {k: float(v) for k, v in totales.items()},
             'margen_pct': margen_pct,
+            'ventas_producto': float(ventas_producto),
             # Orden de lectura de un estado de resultados (Ingresos, Costos,
             # Plataforma, Impuestos, Operativos, y los neutros al final), no
             # alfabetico: lo da el campo `orden` del plan de rubros.

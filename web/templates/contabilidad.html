@@ -91,7 +91,7 @@
       <div class="cont-sub mt-2">
         {{ desde | fecha_corta }} al {{ hasta | fecha_corta }}
         {% if resumen.margen_pct is not none %}
-        · margen {{ '%.1f'|format(resumen.margen_pct) }}% sobre ingresos
+        · margen {{ '%.1f'|format(resumen.margen_pct) }}% sobre ventas de producto
         {% endif %}
       </div>
     </div>
