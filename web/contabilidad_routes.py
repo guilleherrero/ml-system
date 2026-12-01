@@ -584,9 +584,10 @@ def cierre_periodo():
     )
 
 
-def _ads_por_item(alias: str, desde: date, hasta: date) -> dict:
-    """Gasto de Product Ads de cada publicación en el rango (API de ML).
-    Vacío si no se puede leer: la pantalla reparte entonces por ventas."""
+def _ads_por_item(alias: str, desde: date, hasta: date) -> list:
+    """Anuncios de Product Ads del rango con su campaña y gasto (API de ML):
+    [{item_id, campana_id, campana, gasto}]. Vacío si no se puede leer: la
+    pantalla reparte entonces por ventas."""
     try:
         from core.account_manager import AccountManager
         from modules import meli_ads_engine as eng
@@ -596,19 +597,21 @@ def _ads_por_item(alias: str, desde: date, hasta: date) -> dict:
                          params={'product_id': 'PADS'}, api_version='1')
         advs = ((r['data'] or {}).get('advertisers') or []) if r['ok'] else []
         if not advs:
-            return {}
+            return []
         a = advs[0]
         base = (f"/marketplace/advertising/{a.get('site_id') or 'MLA'}"
                 f"/advertisers/{a.get('advertiser_id')}/product_ads")
-        anuncios, _ = eng._mkt_paginado(f'{base}/ads/search', token, {
-            'date_from': desde.isoformat(), 'date_to': hasta.isoformat(), 'metrics': 'cost'})
-        out = {}
-        for ad in anuncios:
-            iid = str(ad.get('item_id') or '')
-            out[iid] = out.get(iid, 0.0) + float((ad.get('metrics') or {}).get('cost') or 0)
-        return out
+        rango = {'date_from': desde.isoformat(), 'date_to': hasta.isoformat()}
+        camps, _ = eng._mkt_paginado(f'{base}/campaigns/search', token, rango)
+        nombres = {c.get('id'): c.get('name') or '' for c in camps}
+        anuncios, _ = eng._mkt_paginado(f'{base}/ads/search', token, {**rango, 'metrics': 'cost'})
+        return [{'item_id': str(ad.get('item_id') or ''),
+                 'campana_id': ad.get('campaign_id'),
+                 'campana': nombres.get(ad.get('campaign_id'), ''),
+                 'gasto': float((ad.get('metrics') or {}).get('cost') or 0)}
+                for ad in anuncios]
     except Exception:
-        return {}
+        return []
 
 
 def _margen_calculadora(alias: str) -> dict:
@@ -632,10 +635,9 @@ def productos():
     desde, hasta = _rango_pedido()
     cuenta = request.args.get('cuenta') or None
     aliases = [cuenta] if cuenta else cont.listar_cuentas()
-    ads, calc = {}, {}
+    ads, calc = [], {}
     for al in aliases:
-        for k, v in _ads_por_item(al, desde, hasta).items():
-            ads[k] = ads.get(k, 0.0) + v
+        ads += _ads_por_item(al, desde, hasta)
         calc.update(_margen_calculadora(al))
     datos = cp.margen_por_producto(desde, hasta, cuenta, ads_por_item=ads, margen_calc=calc)
     hoy = date.today()

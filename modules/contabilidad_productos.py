@@ -99,10 +99,38 @@ def _desglose(p: dict, antes_ads: Decimal, ganancia: Decimal):
                       'ads_max_pct': float(ads_max * 100)}
 
 
+def _normalizar_anuncios(ads) -> list:
+    """Acepta la lista de anuncios [{item_id, campana_id, campana, gasto}] o,
+    por compatibilidad, {item_id: gasto} (cada uno como su propia campaña)."""
+    if not ads:
+        return []
+    if isinstance(ads, dict):
+        ads = [{'item_id': k, 'campana_id': k, 'campana': '', 'gasto': v} for k, v in ads.items()]
+    out = []
+    for a in ads:
+        g = Decimal(str(a.get('gasto') or 0))
+        if g:
+            out.append({'item_id': str(a.get('item_id') or ''),
+                        'campana_id': a.get('campana_id') or a.get('item_id'),
+                        'campana': a.get('campana') or '', 'gasto': g})
+    return out
+
+
+def _fila_suelta(titulo: str, ads=D0, otro=D0) -> dict:
+    ads, otro = Decimal(str(ads)), Decimal(str(otro))
+    return {'item_id': '', 'titulo': titulo, 'unidades': 0, 'ventas': 0.0, 'cmv': 0.0,
+            'cargos_ml': 0.0, 'envios': 0.0, 'impuestos': 0.0, 'ads': float(ads),
+            'antes_ads': float(otro), 'ganancia': float(ads + otro),
+            'margen_antes_ads': None, 'margen': None, 'ads_pct': None,
+            'margen_calc': None, 'sin_costo': False, 'roi': None, 'desglose': [],
+            'diagnostico': [], 'precio_35': None, 'precio_prom': None, 'ads_max_pct': None}
+
+
 def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
                         ads_por_item: dict = None, margen_calc: dict = None) -> dict:
     """
-    ads_por_item: {item_id: gasto en Product Ads del período} (API de ML).
+    ads_por_item: anuncios de Product Ads del período (API de ML):
+                  [{item_id, campana_id, campana, gasto}].
     margen_calc: {item_id: margen de la calculadora, fracción}.
     """
     res = cont.resumen(desde, hasta, cuenta_alias)
@@ -191,19 +219,46 @@ def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
     bonif = envio_ml_resumen - envio_ml_ordenes   # lo que no cuelga de órdenes
     n_flex = sum(flex_vendedor.values())
 
-    # Publicidad facturada, repartida por el gasto de cada publicación
+    # Publicidad. ML cobra por CAMPAÑA y una campaña junta varias
+    # publicaciones: el clic en una puede terminar en venta de otra (las dos
+    # fajas). Así que el gasto de cada campaña se reparte entre SUS
+    # publicaciones que vendieron, según lo que vendió cada una. Antes se
+    # repartía el total facturado solo entre las que vendieron, por su propio
+    # gasto: un día con una sola venta, esa publicación se comía toda la
+    # publicidad del día (faja 01/12: 157% de sus ventas).
     ads_total = por_rubro.get('ADS_ML', D0)
-    ads_api = {k: Decimal(str(v)) for k, v in (ads_por_item or {}).items() if v}
-    base_ads = sum((ads_api.get(i, D0) for i in prod), D0)
-    ads_fuente = 'por publicación' if base_ads else 'repartida por ventas'
+    anuncios = _normalizar_anuncios(ads_por_item)
+    gasto_camp, nombre_camp, items_camp = defaultdict(lambda: D0), {}, defaultdict(set)
+    for a in anuncios:
+        gasto_camp[a['campana_id']] += a['gasto']
+        nombre_camp[a['campana_id']] = a['campana']
+        items_camp[a['campana_id']].add(a['item_id'])
+    ads_item = defaultdict(lambda: D0)
+    camp_sin_ventas = {}
+    for cid, gasto in gasto_camp.items():
+        vendieron = {i: prod[i]['ventas'] for i in items_camp[cid] if i in prod and prod[i]['ventas']}
+        base = sum(vendieron.values(), D0)
+        if not base:
+            camp_sin_ventas[cid] = gasto
+            continue
+        for i, vta in vendieron.items():
+            ads_item[i] += gasto * vta / base
+    ads_api_total = sum(gasto_camp.values(), D0)
+    if anuncios:
+        ads_fuente = 'por campaña, repartida entre las publicaciones que vendieron'
+        # lo facturado por ML (signo -) contra lo registrado por la API (+)
+        dif_ads = ads_total + ads_api_total
+    else:
+        ads_fuente = 'repartida por ventas (no se pudo leer Product Ads)'
+        dif_ads = D0
 
     filas = []
     for item, p in prod.items():
         # tasa_imp ya es negativa (impuestos del resumen vienen con signo)
         p['impuestos'] = tasa_imp * p['ventas'] + p['ret_mp']
         p['bonif_flex'] = (bonif * flex_vendedor[item] / n_flex) if n_flex else D0
-        if base_ads:
-            p['ads'] = ads_total * ads_api.get(item, D0) / base_ads
+        if anuncios:
+            p['ads'] = -ads_item.get(item, D0)
         else:
             p['ads'] = (ads_total * p['ventas'] / total_ventas) if total_ventas else D0
         antes_ads = (p['ventas'] + p['envio_cobrado'] + p['cmv'] + p['cargos_ml']
@@ -229,21 +284,20 @@ def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
         })
     filas.sort(key=lambda f: -f['ventas'])
 
+    for cid, gasto in sorted(camp_sin_ventas.items(), key=lambda kv: -kv[1]):
+        filas.append(_fila_suelta(f'Publicidad sin ventas en el período — campaña '
+                                  f'{nombre_camp.get(cid) or cid}', ads=-gasto))
+    if abs(dif_ads) >= 1:
+        filas.append(_fila_suelta('Publicidad: diferencia entre lo facturado por ML y lo '
+                                  'registrado en las campañas (fechas de facturación)', ads=dif_ads))
+
     # Lo que no cuelga de ningún producto (almacenamiento Full, suscripción,
     # importación cargada a mano...): una fila aparte, así la suma cierra
     # exacta con la ganancia del resumen.
     resto = Decimal(str(res['totales']['resultado'])) - sum(
         (Decimal(str(f['ganancia'])) for f in filas), D0)
     if abs(resto) >= 1:
-        filas.append({
-            'item_id': '', 'titulo': 'Sin producto (Full, suscripciones, otros cargos)',
-            'unidades': 0, 'ventas': 0.0, 'cmv': 0.0, 'cargos_ml': 0.0, 'envios': 0.0,
-            'impuestos': 0.0, 'ads': 0.0, 'antes_ads': float(resto), 'ganancia': float(resto),
-            'margen_antes_ads': None, 'margen': None, 'ads_pct': None,
-            'margen_calc': None, 'sin_costo': False, 'roi': None,
-            'desglose': [], 'diagnostico': [], 'precio_35': None,
-            'precio_prom': None, 'ads_max_pct': None,
-        })
+        filas.append(_fila_suelta('Sin producto (Full, suscripciones, otros cargos)', otro=resto))
 
     tot = lambda k: sum(f[k] for f in filas)
     total = {k: tot(k) for k in ('unidades', 'ventas', 'cmv', 'cargos_ml', 'envios',

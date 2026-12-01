@@ -1690,6 +1690,39 @@ def test_filtro_cuenta_incluye_su_mp():
           'la cuenta de MP asociada no aparece suelta en el filtro')
 
 
+def test_publicidad_por_campania():
+    seccion('Publicidad repartida por campaña entre las publicaciones que vendieron')
+    from web.models_contabilidad import ORIGEN_ML_BILLING
+    from modules import contabilidad_productos as cp
+    c = 'CuentaAds'
+    with webdb.session_scope() as s:
+        reglas = cont.cargar_reglas(s)
+        for ext, item, monto in (('a1', 'MLA1', 10000), ('b1', 'MLA2', 30000)):
+            cont.upsert_movimiento(s, {'cuenta_alias': c, 'origen': ORIGEN_ML_ORDER, 'external_id': ext,
+                                       'order_id': ext, 'item_id': item, 'subtipo': 'VENTA',
+                                       'fecha': datetime(2026, 11, 3), 'monto': monto,
+                                       'rubro_sugerido': 'VTA_ML'}, reglas)
+        cont.upsert_movimiento(s, {'cuenta_alias': c, 'origen': ORIGEN_ML_BILLING, 'external_id': 'ads1',
+                                   'subtipo': 'PADS', 'fecha': datetime(2026, 11, 3), 'monto': -4500,
+                                   'rubro_sugerido': 'ADS_ML'}, reglas)
+    anuncios = [
+        {'item_id': 'MLA1', 'campana_id': 1, 'campana': 'Fajas', 'gasto': 1000},
+        {'item_id': 'MLA9', 'campana_id': 1, 'campana': 'Fajas', 'gasto': 3000},   # no vendió
+        {'item_id': 'MLA8', 'campana_id': 2, 'campana': 'Probador', 'gasto': 500},  # campaña sin ventas
+    ]
+    pp = cp.margen_por_producto(date(2026, 11, 1), date(2026, 11, 30), c, ads_por_item=anuncios)
+    f = {x['item_id'] or x['titulo'][:40]: x for x in pp['filas']}
+    check(f['MLA1']['ads'] == -4000 and f['MLA2']['ads'] == 0,
+          'la campaña se reparte entre SUS publicaciones que vendieron (no la de otra campaña)',
+          str({k: v['ads'] for k, v in f.items()}))
+    check(any('sin ventas' in x['titulo'] and x['ads'] == -500 for x in pp['filas']),
+          'la campaña que no vendió nada aparece en su propia fila')
+    res = cont.resumen(date(2026, 11, 1), date(2026, 11, 30), c)
+    check(abs(sum(x['ganancia'] for x in pp['filas']) - res['totales']['resultado']) < 1
+          and abs(pp['total']['ads'] + 4500) < 1,
+          'el total sigue cerrando con el resumen y con lo facturado de publicidad')
+
+
 def test_claves_periodo_billing():
     seccion('Períodos de facturación de ML (cierre el 10)')
     from modules.contabilidad_import import _claves_periodo as k
@@ -1796,6 +1829,7 @@ def main():
     test_flex_y_retenciones_mp()
     test_envio_del_comprador_separado()
     test_filtro_cuenta_incluye_su_mp()
+    test_publicidad_por_campania()
 
     print('\n' + '═' * 70)
     print(f'PASARON: {len(PASADOS)}    FALLARON: {len(FALLOS)}')
