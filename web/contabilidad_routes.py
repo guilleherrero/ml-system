@@ -617,6 +617,24 @@ def productos():
                            cuenta_sel=cuenta or '', **_ctx_base())
 
 
+@bp.route('/informe')
+def informe():
+    """Estado de resultados para imprimir (A4): resumen + por producto."""
+    from modules import contabilidad_productos as cp
+    desde, hasta = _rango_pedido()
+    cuenta = request.args.get('cuenta') or None
+    resumen = cont.resumen(desde, hasta, cuenta)
+    calc = {}
+    for al in ([cuenta] if cuenta else cont.listar_cuentas()):
+        calc.update(_margen_calculadora(al))
+    prod = cp.margen_por_producto(desde, hasta, cuenta, margen_calc=calc)
+    return render_template('contabilidad_informe.html', resumen=resumen,
+                           er=cont.estado_resultados(resumen), prod=prod,
+                           desde=desde.isoformat(), hasta=hasta.isoformat(), cuenta=cuenta,
+                           emitido=datetime.now().strftime('%d/%m/%Y %H:%M'),
+                           auto=request.args.get('imprimir') == '1')
+
+
 @bp.route('/api/resumen')
 def api_resumen():
     """Resumen en JSON — alimenta el gráfico y sirve para el MCP."""

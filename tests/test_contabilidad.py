@@ -1869,6 +1869,12 @@ def main():
     test_filtro_cuenta_incluye_su_mp()
     test_publicidad_por_campania()
     test_publicidad_por_consumo()
+    seccion('Estado de resultados del informe')
+    r = cont.resumen(date(2026, 11, 1), date(2026, 11, 30), 'CuentaFlex')
+    er = cont.estado_resultados(r)
+    check(abs(sum(b['total'] for b in er['bloques']) - r['totales']['resultado']) < 0.01
+          and abs(er['ganancia'] - r['totales']['resultado']) < 0.01,
+          'los bloques del estado de resultados suman exactamente la ganancia')
 
     print('\n' + '═' * 70)
     print(f'PASARON: {len(PASADOS)}    FALLARON: {len(FALLOS)}')

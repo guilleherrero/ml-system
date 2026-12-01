@@ -203,6 +203,11 @@ def test_render_con_datos(cliente):
     cuerpo_pp = rp.get_data(as_text=True)
     check('Qué corregir' in cuerpo_pp and 'ROI' in cuerpo_pp,
           'cada producto trae su desglose, qué corregir y el ROI')
+    ri = cliente.get('/contabilidad/informe?desde=2026-01-01&hasta=2026-12-31')
+    cuerpo_ri = ri.get_data(as_text=True)
+    check(ri.status_code == 200 and 'Estado de resultados' in cuerpo_ri
+          and 'Ganancia de la operatoria' in cuerpo_ri and 'Resultado por producto' in cuerpo_ri,
+          'el informe para imprimir responde con estado de resultados y por producto', cuerpo_ri[:300])
     libro = cliente.get('/contabilidad/movimientos?desde=2026-01-01&hasta=2026-12-31').get_data(as_text=True)
     check('-$1.500.000' in libro,
           'un egreso se muestra con el signo negativo explícito (gasto manual: va al libro, no a la operatoria ML)')

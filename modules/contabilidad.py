@@ -1658,3 +1658,64 @@ def migrar_tokens_mp_mal_guardados() -> dict:
                 c.token_env = None
                 corregidas.append(c.alias)
         return {'corregidas': corregidas}
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ESTADO DE RESULTADOS (para el informe impreso)
+# ══════════════════════════════════════════════════════════════════════════════
+
+_BLOQUES_ER = [
+    # (clave, título, rubros)
+    ('ingresos', 'Ingresos', ('VTA_ML', 'VTA_OTRO', 'ENVIO_COBRADO', 'BONIF_ML', 'COBRO_OTRO')),
+    ('mercaderia', 'Costo de mercadería', ('CMV', 'IMPORT')),
+    ('ml', 'Cargos de MercadoLibre', ('COM_ML', 'CARGO_FIJO', 'FIN_ML', 'ENVIO_ML', 'FULL_ML',
+                                      'SERV_ML', 'CANCEL', 'COM_MP', 'SEGURO')),
+    ('logistica', 'Logística propia', ('LOGISTICA',)),
+    ('impuestos', 'Impuestos sobre las ventas', ('IIBB', 'PERCEP', 'RET_GAN', 'RET_IVA',
+                                                 'IMP_DEB_CRED', 'IMP_OTRO', 'IVA')),
+    ('publicidad', 'Publicidad', ('ADS_ML',)),
+]
+
+_NOMBRES_ER = {
+    'VTA_ML': 'Ventas de producto', 'ENVIO_COBRADO': 'Envíos pagados por el comprador',
+    'ENVIO_ML': 'Envíos (cargos de ML neto de bonificación Flex)',
+    'LOGISTICA': 'Cadete Flex', 'ADS_ML': 'Product Ads (por consumo)',
+    'FIN_ML': 'Cuotas sin interés', 'CMV': 'Mercadería vendida',
+}
+
+
+def estado_resultados(res: dict) -> dict:
+    """
+    Arma el estado de resultados del informe a partir de `resumen()`: bloques
+    con sus líneas, subtotales y % sobre ventas de producto. Lo que afecte el
+    resultado y no esté en ningún bloque va a "Otros" para que la suma cierre
+    siempre con la ganancia.
+    """
+    base = res.get('ventas_producto') or res['totales']['ingresos'] or 0
+    pct = lambda m: (m / base * 100) if base else None
+    rubros = [r for r in res['por_rubro'] if r['afecta_resultado'] and r['total']]
+    usados, bloques = set(), []
+    for clave, titulo, codigos in _BLOQUES_ER:
+        lineas = [{'nombre': _NOMBRES_ER.get(r['codigo'], r['nombre']), 'monto': r['total'],
+                   'pct': pct(r['total'])} for r in rubros if r['codigo'] in codigos]
+        usados.update(codigos)
+        if lineas:
+            tot = sum(l['monto'] for l in lineas)
+            bloques.append({'clave': clave, 'titulo': titulo, 'lineas': lineas,
+                            'total': tot, 'pct': pct(tot)})
+    otros = [r for r in rubros if r['codigo'] not in usados]
+    if otros:
+        tot = sum(r['total'] for r in otros)
+        bloques.append({'clave': 'otros', 'titulo': 'Otros', 'total': tot, 'pct': pct(tot),
+                        'lineas': [{'nombre': r['nombre'], 'monto': r['total'],
+                                    'pct': pct(r['total'])} for r in otros]})
+    t = {b['clave']: b['total'] for b in bloques}
+    bruto = t.get('ingresos', 0) + t.get('mercaderia', 0)
+    antes_ads = res['totales']['resultado'] - t.get('publicidad', 0)
+    return {
+        'bloques': bloques,
+        'margen_bruto': bruto, 'margen_bruto_pct': pct(bruto),
+        'antes_publicidad': antes_ads, 'antes_publicidad_pct': pct(antes_ads),
+        'ganancia': res['totales']['resultado'], 'ganancia_pct': pct(res['totales']['resultado']),
+        'base': base,
+    }

@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estado de resultados {{ desde | fecha_corta }} – {{ hasta | fecha_corta }}</title>
+<style>
+  @page { size: A4; margin: 14mm 14mm 16mm; }
+  @page { @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 8pt system-ui, sans-serif; color: #888; } }
+  * { box-sizing: border-box; }
+  :root { --tinta: #1d232b; --suave: #6b7380; --linea: #dfe3e8; --fondo: #f6f7f9; --acento: #1f4e79; --neg: #a23b2a; --pos: #23704a; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; background: #e9ecef; color: var(--tinta);
+         font: 10pt/1.45 system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  .hoja { background: #fff; max-width: 210mm; margin: 24px auto; padding: 14mm; box-shadow: 0 2px 12px rgba(0,0,0,.12); }
+  @media print { body { background: #fff; } .hoja { margin: 0; padding: 0; box-shadow: none; max-width: none; } .acciones { display: none; } }
+  .acciones { max-width: 210mm; margin: 16px auto 0; display: flex; gap: 8px; justify-content: flex-end; }
+  .acciones button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid #c8ced6; background: #fff; cursor: pointer; }
+  .acciones button.prim { background: var(--acento); color: #fff; border-color: var(--acento); }
+
+  .num, td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid var(--acento); padding-bottom: 8px; margin-bottom: 14px; }
+  header h1 { font-size: 16pt; margin: 0; letter-spacing: -.01em; }
+  header .sub { color: var(--suave); font-size: 9pt; }
+  header .meta { text-align: right; font-size: 9pt; color: var(--suave); line-height: 1.5; }
+  header .meta strong { color: var(--tinta); }
+
+  .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 16px; }
+  .kpi { border: 1px solid var(--linea); border-radius: 6px; padding: 8px 10px; }
+  .kpi .l { font-size: 7.5pt; text-transform: uppercase; letter-spacing: .05em; color: var(--suave); }
+  .kpi .v { font-size: 13pt; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .kpi.dest { background: var(--fondo); border-color: var(--acento); }
+  .kpi.dest .v { color: var(--acento); }
+
+  h2 { font-size: 10.5pt; margin: 18px 0 6px; color: var(--acento); text-transform: uppercase; letter-spacing: .06em; }
+  table { width: 100%; border-collapse: collapse; }
+  th { font-size: 7.5pt; text-transform: uppercase; letter-spacing: .05em; color: var(--suave); font-weight: 600;
+       text-align: left; border-bottom: 1px solid var(--tinta); padding: 4px 6px; }
+  td { padding: 3px 6px; border-bottom: 1px solid var(--linea); vertical-align: top; }
+  tr { break-inside: avoid; }
+
+  .er td { border-bottom: none; }
+  .er .bloque td { padding-top: 9px; font-weight: 600; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .04em; color: var(--suave); }
+  .er .linea td:first-child { padding-left: 18px; }
+  .er .subt td { font-weight: 600; border-top: 1px solid var(--linea); }
+  .er .clave td { font-weight: 700; background: var(--fondo); border-top: 1px solid var(--tinta); }
+  .er .final td { font-weight: 800; font-size: 11pt; background: var(--fondo); border-top: 2px solid var(--tinta); border-bottom: 2px solid var(--tinta); padding: 6px; }
+  .pct { color: var(--suave); width: 70px; }
+  .neg { color: var(--neg); }
+  .pos { color: var(--pos); }
+
+  .prod td { font-size: 8.5pt; }
+  .prod .tit { max-width: 72mm; }
+  .prod .mla { color: var(--suave); font-size: 7pt; }
+  .prod tfoot td { font-weight: 700; border-top: 1px solid var(--tinta); border-bottom: none; }
+  .bajo { color: var(--neg); font-weight: 600; }
+
+  .notas { margin-top: 16px; font-size: 7.5pt; color: var(--suave); border-top: 1px solid var(--linea); padding-top: 8px; }
+  .notas li { margin-bottom: 2px; }
+  .salto { break-before: page; }
+</style>
+</head>
+<body>
+<div class="acciones">
+  <button onclick="history.length > 1 ? history.back() : window.close()">Volver</button>
+  <button class="prim" onclick="window.print()">Imprimir / Guardar PDF</button>
+</div>
+
+<div class="hoja">
+  <header>
+    <div>
+      <h1>Estado de resultados</h1>
+      <div class="sub">Operatoria de venta en MercadoLibre</div>
+    </div>
+    <div class="meta">
+      <div>Cuenta: <strong>{{ cuenta or 'Todas las cuentas' }}</strong></div>
+      <div>Período: <strong>{{ desde | fecha_corta }} al {{ hasta | fecha_corta }}</strong></div>
+      <div>Emitido: {{ emitido }}</div>
+    </div>
+  </header>
+
+  {% set t = resumen.totales %}
+  <div class="kpis">
+    <div class="kpi"><div class="l">Ventas de producto</div><div class="v">{{ er.base | pesos }}</div></div>
+    <div class="kpi dest"><div class="l">Ganancia</div><div class="v">{{ er.ganancia | pesos }}</div></div>
+    <div class="kpi"><div class="l">Margen</div><div class="v">{{ '%.1f'|format(er.ganancia_pct or 0) }}%</div></div>
+    <div class="kpi"><div class="l">Publicidad s/ ventas</div><div class="v">{{ '%.1f'|format(prod.total.ads_pct or 0) }}%</div></div>
+    <div class="kpi"><div class="l">ROI s/ mercadería</div><div class="v">{{ '%.0f'|format(resumen.roi_pct or 0) }}%</div></div>
+  </div>
+
+  <h2>Estado de resultados</h2>
+  <table class="er">
+    <thead><tr><th>Concepto</th><th class="n">Monto</th><th class="n">% s/ ventas</th></tr></thead>
+    <tbody>
+    {% macro bloque(b) %}
+      <tr class="bloque"><td colspan="3">{{ b.titulo }}</td></tr>
+      {% for l in b.lineas %}
+      <tr class="linea"><td>{{ l.nombre }}</td><td class="n">{{ l.monto | pesos }}</td>
+        <td class="n pct">{% if l.pct is not none %}{{ '%.1f'|format(l.pct) }}%{% endif %}</td></tr>
+      {% endfor %}
+      {% if b.lineas | length > 1 %}
+      <tr class="subt"><td>Total {{ b.titulo | lower }}</td><td class="n">{{ b.total | pesos }}</td>
+        <td class="n pct">{% if b.pct is not none %}{{ '%.1f'|format(b.pct) }}%{% endif %}</td></tr>
+      {% endif %}
+    {% endmacro %}
+    {% set por = {} %}{% for b in er.bloques %}{% set _ = por.update({b.clave: b}) %}{% endfor %}
+
+    {% if por.ingresos %}{{ bloque(por.ingresos) }}{% endif %}
+    {% if por.mercaderia %}{{ bloque(por.mercaderia) }}{% endif %}
+    <tr class="clave"><td>Margen bruto</td><td class="n">{{ er.margen_bruto | pesos }}</td>
+      <td class="n pct">{{ '%.1f'|format(er.margen_bruto_pct or 0) }}%</td></tr>
+
+    {% for k in ('ml', 'logistica', 'impuestos', 'otros') %}{% if por[k] %}{{ bloque(por[k]) }}{% endif %}{% endfor %}
+    <tr class="clave"><td>Ganancia antes de publicidad</td><td class="n">{{ er.antes_publicidad | pesos }}</td>
+      <td class="n pct">{{ '%.1f'|format(er.antes_publicidad_pct or 0) }}%</td></tr>
+
+    {% if por.publicidad %}{{ bloque(por.publicidad) }}{% endif %}
+    <tr class="final"><td>Ganancia de la operatoria</td>
+      <td class="n {{ 'neg' if er.ganancia < 0 }}">{{ er.ganancia | pesos }}</td>
+      <td class="n">{{ '%.1f'|format(er.ganancia_pct or 0) }}%</td></tr>
+    </tbody>
+  </table>
+
+  {% set meses = resumen.por_mes | selectattr('ventas') | list %}
+  {% if meses | length > 1 %}
+  <h2>Evolución mensual</h2>
+  <table>
+    <thead><tr><th>Mes</th><th class="n">Ventas</th><th class="n">Ganancia</th><th class="n">Margen</th><th class="n">ROI</th></tr></thead>
+    <tbody>
+      {% for m in meses %}
+      <tr><td>{{ m.periodo }}</td><td class="n">{{ m.ventas | pesos }}</td><td class="n">{{ m.resultado | pesos }}</td>
+        <td class="n">{% if m.margen is not none %}{{ '%.1f'|format(m.margen) }}%{% endif %}</td>
+        <td class="n">{% if m.roi is not none %}{{ '%.0f'|format(m.roi) }}%{% endif %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  <h2 class="salto">Resultado por producto</h2>
+  {% set vendidos = prod.filas | selectattr('ventas') | list %}
+  {% set sueltas = prod.filas | rejectattr('ventas') | list %}
+  <table class="prod">
+    <thead><tr>
+      <th>Producto</th><th class="n">Unid.</th><th class="n">Ventas</th><th class="n">Antes de pub.</th>
+      <th class="n">Publicidad</th><th class="n">Ganancia</th><th class="n">Margen</th><th class="n">ROI</th>
+    </tr></thead>
+    <tbody>
+      {% for f in vendidos %}
+      <tr>
+        <td class="tit">{{ f.titulo[:58] }}<div class="mla">{{ f.item_id }}{% if f.sin_costo %} · sin costo cargado{% endif %}</div></td>
+        <td class="n">{{ f.unidades }}</td>
+        <td class="n">{{ f.ventas | pesos }}</td>
+        <td class="n">{% if f.margen_antes_ads is not none %}{{ '%.1f'|format(f.margen_antes_ads) }}%{% endif %}</td>
+        <td class="n">{% if f.ads_pct %}{{ '%.1f'|format(f.ads_pct) }}%{% else %}—{% endif %}</td>
+        <td class="n {{ 'neg' if f.ganancia < 0 }}">{{ f.ganancia | pesos }}</td>
+        <td class="n {{ 'bajo' if f.margen is not none and f.margen < 35 }}">{% if f.margen is not none %}{{ '%.1f'|format(f.margen) }}%{% endif %}</td>
+        <td class="n">{% if f.roi is not none %}{{ '%.0f'|format(f.roi) }}%{% endif %}</td>
+      </tr>
+      {% endfor %}
+      {% if sueltas %}
+      <tr><td colspan="5">Publicidad sin ventas y cargos que ML no asigna a un producto</td>
+        <td class="n">{{ sueltas | sum(attribute='ganancia') | pesos }}</td><td></td><td></td></tr>
+      {% endif %}
+    </tbody>
+    <tfoot><tr>
+      <td>Total</td><td class="n">{{ prod.total.unidades }}</td><td class="n">{{ prod.total.ventas | pesos }}</td>
+      <td class="n">{{ '%.1f'|format(prod.total.margen_antes_ads or 0) }}%</td>
+      <td class="n">{{ '%.1f'|format(prod.total.ads_pct or 0) }}%</td>
+      <td class="n">{{ prod.total.ganancia | pesos }}</td>
+      <td class="n">{{ '%.1f'|format(prod.total.margen or 0) }}%</td>
+      <td class="n">{{ '%.0f'|format(prod.total.roi or 0) }}%</td>
+    </tr></tfoot>
+  </table>
+  <div class="notas" style="margin-top:6px;border:none;padding:0">En rojo, los productos por debajo del 35% de margen objetivo.</div>
+
+  <div class="notas">
+    <strong>Notas</strong>
+    <ul>
+      <li>Ventas, cargos y envíos de MercadoLibre y Mercado Pago; no se usan las facturas emitidas a clientes. Cada cargo se imputa al mes de su venta.</li>
+      <li>Margen y % sobre ventas de producto (sin el envío que paga el comprador). ROI = ganancia ÷ costo de la mercadería vendida.</li>
+      <li>Cadete Flex: costo promedio de $6.000 por envío Flex. Impuestos: IIBB y percepciones que cobra ML, repartidos entre las ventas que los generaron, más las retenciones de Mercado Pago.</li>
+      {% if resumen.ads_por_consumo_desde %}<li>Publicidad por día de consumo (Product Ads) desde {{ resumen.ads_por_consumo_desde | fecha_corta }}; antes, por lo facturado.</li>{% endif %}
+      {% for a in resumen.advertencias %}<li>{{ a.texto }}</li>{% endfor %}
+    </ul>
+  </div>
+</div>
+{% if auto %}<script>addEventListener('load', function () { setTimeout(function () { window.print(); }, 300); });</script>{% endif %}
+</body>
+</html>
