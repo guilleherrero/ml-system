@@ -77,6 +77,9 @@ PLAN_RUBROS = [
     ('SEGURO',        'Seguros y garantías',            TIPO_GASTO,    'Plataforma', True,  AMBITO_NEGOCIO, 260),
     ('SERV_ML',       'Servicios y suscripciones de ML', TIPO_GASTO,   'Plataforma', True,  AMBITO_NEGOCIO, 265),
     ('CANCEL',        'Cancelaciones y devoluciones',   TIPO_GASTO,    'Plataforma', True,  AMBITO_NEGOCIO, 270),
+    # Cupones que ML le da al comprador y te cobra a vos (`coupon_fee` en el
+    # cobro de MP). No vienen en la facturación: solo se descuentan del cobro.
+    ('CUPON_ML',      'Cupones de descuento a tu cargo', TIPO_GASTO,   'Plataforma', True,  AMBITO_NEGOCIO, 275),
 
     # ── Impuestos ──
     ('IVA',           'IVA',                            TIPO_IMPUESTO, 'Impuestos',  True,  AMBITO_NEGOCIO, 300),
@@ -765,7 +768,7 @@ def inicio_ads_consumo(session, aliases: list = None):
     if d.day != 1:
         d = date(d.year + (d.month == 12), d.month % 12 + 1, 1)
     return datetime.combine(d, datetime.min.time())
-RUBROS_MP_OPERATORIA = ('ENVIO_COBRADO', 'ENVIO_ML', 'IIBB', 'PERCEP', 'RET_GAN', 'RET_IVA')
+RUBROS_MP_OPERATORIA = ('ENVIO_COBRADO', 'ENVIO_ML', 'IIBB', 'PERCEP', 'RET_GAN', 'RET_IVA', 'CUPON_ML')
 RUBROS_MANUAL_OPERATORIA = ('CMV', 'IMPORT')
 
 
@@ -1668,8 +1671,8 @@ _BLOQUES_ER = [
     # (clave, título, rubros)
     ('ingresos', 'Ingresos', ('VTA_ML', 'VTA_OTRO', 'ENVIO_COBRADO', 'BONIF_ML', 'COBRO_OTRO')),
     ('mercaderia', 'Costo de mercadería', ('CMV', 'IMPORT')),
-    ('ml', 'Cargos de MercadoLibre', ('COM_ML', 'CARGO_FIJO', 'FIN_ML', 'ENVIO_ML', 'FULL_ML',
-                                      'SERV_ML', 'CANCEL', 'COM_MP', 'SEGURO')),
+    ('ml', 'Cargos de MercadoLibre', ('COM_ML', 'CARGO_FIJO', 'FIN_ML', 'CUPON_ML', 'ENVIO_ML',
+                                      'FULL_ML', 'SERV_ML', 'CANCEL', 'COM_MP', 'SEGURO')),
     ('logistica', 'Logística propia', ('LOGISTICA',)),
     ('impuestos', 'Impuestos sobre las ventas', ('IIBB', 'PERCEP', 'RET_GAN', 'RET_IVA',
                                                  'IMP_DEB_CRED', 'IMP_OTRO', 'IVA')),

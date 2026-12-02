@@ -348,6 +348,24 @@ def _retenciones_pago_mp(pago: dict, datos: dict) -> list:
         return []
     out = []
     for c in (pago.get('charges_details') or []):
+        nombre_c = str(c.get('name') or '').lower()
+        desde_cobrador = ((c.get('accounts') or {}).get('from') or '').lower() == 'collector'
+        # Cupón que paga el vendedor: no está en la facturación de ML
+        if nombre_c == 'coupon_fee' and desde_cobrador:
+            montos = c.get('amounts') or {}
+            neto = ((_dec(montos.get('original')) or Decimal('0'))
+                    - (_dec(montos.get('refunded')) or Decimal('0')))
+            if neto > 0:
+                out.append({
+                    'cuenta_alias': datos['cuenta_alias'], 'origen': ORIGEN_MP_PAYMENT,
+                    'external_id': f"{datos['external_id']}-cupon"[:120],
+                    'fecha': datos['fecha'], 'concepto': 'Cupón de descuento a cargo del vendedor',
+                    'subtipo': 'CUPON', 'monto': -neto, 'moneda': datos.get('moneda') or 'ARS',
+                    'estado': datos.get('estado'), 'computable': datos.get('computable', True),
+                    'payment_id': datos.get('payment_id'), 'order_id': datos.get('order_id'),
+                    'raw': c, 'rubro_sugerido': 'CUPON_ML',
+                })
+            continue
         if (c.get('type') or '').lower() != 'tax':
             continue
         if ((c.get('accounts') or {}).get('from') or '').lower() != 'collector':

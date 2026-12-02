@@ -1615,12 +1615,19 @@ def test_flex_y_retenciones_mp():
          'amounts': {'original': 792.32, 'refunded': 0}, 'accounts': {'from': 'collector', 'to': 'mp'}},
         {'type': 'fee', 'name': 'meli_percentage_fee',
          'amounts': {'original': 5942.38}, 'accounts': {'from': 'collector', 'to': 'ml'}},
+        {'type': 'fee', 'name': 'coupon_fee',
+         'amounts': {'original': 2726.5, 'refunded': 0}, 'accounts': {'from': 'collector', 'to': 'ml'}},
+        {'type': 'fee', 'name': 'coupon_code',
+         'amounts': {'original': 2726.5}, 'accounts': {'from': 'ml', 'to': 'payer'}},
     ])
     datos = imp._normalizar_pago_mp(pago, MI_ID, ALIAS)
     rets = imp._retenciones_pago_mp(pago, datos)
-    check(len(rets) == 2 and abs(sum(r['monto'] for r in rets) + Decimal('990.40')) < 1
-          and all(r['rubro_sugerido'] == 'IIBB' for r in rets),
+    imp_ = [r for r in rets if r['rubro_sugerido'] == 'IIBB']
+    cup = [r for r in rets if r['rubro_sugerido'] == 'CUPON_ML']
+    check(len(imp_) == 2 and abs(sum(r['monto'] for r in imp_) + Decimal('990.40')) < 1,
           'las retenciones de IIBB que descuenta MP entran como impuesto (las comisiones no)')
+    check(len(cup) == 1 and cup[0]['monto'] == Decimal('-2726.5'),
+          'el cupón que paga el vendedor entra como costo; el que pone ML (coupon_code) no')
 
     with webdb.session_scope() as s:
         cont.upsert_movimiento(s, {'cuenta_alias': c, 'origen': ORIGEN_MP_PAYMENT, 'external_id': 'sw1',

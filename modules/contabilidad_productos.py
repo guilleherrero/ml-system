@@ -56,6 +56,7 @@ def _desglose(p: dict, antes_ads: Decimal, ganancia: Decimal):
         ('Comisión ML (estimada si ML todavía no la facturó)', p['comision']),
         ('Cargo fijo ML', p['cargo_fijo']),
         ('Cuotas sin interés', p['cuotas']),
+        ('Cupones de descuento a tu cargo', p['cupones']),
         ('Envío (neto de lo que pagó el comprador y bonificó ML)', envio_neto),
         ('Cadete Flex', p['cadete']),
         ('Impuestos', p['impuestos']),
@@ -67,7 +68,7 @@ def _desglose(p: dict, antes_ads: Decimal, ganancia: Decimal):
 
     # Sin la publicidad: es una decisión aparte (tiene su propio techo abajo).
     # Con ella adentro, un producto con 20% de ads pedía precios absurdos.
-    var = -(p['comision'] + p['cuotas'] + p['impuestos']) / v
+    var = -(p['comision'] + p['cuotas'] + p['cupones'] + p['impuestos']) / v
     fijo_u = -(p['cmv'] + p['cargo_fijo'] + envio_neto + p['cadete']) / u
     den = 1 - var - OBJETIVO
     precio_35 = (fijo_u / den) if den > 0 else None
@@ -219,6 +220,9 @@ def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
                     p['envio_cobrado'] += monto
                 elif m.origen == ORIGEN_MP_PAYMENT and m.subtipo == 'RETENCION_MP':
                     p['ret_mp'] += monto
+                elif c == 'CUPON_ML':
+                    p['cargos_ml'] += monto
+                    p['cupones'] += monto
 
         # Comisión todavía no facturada: sale_fee de cada orden sin COM
         for v in ventas:
