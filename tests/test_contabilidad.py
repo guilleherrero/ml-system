@@ -1657,8 +1657,8 @@ def test_flex_y_retenciones_mp():
     from collections import defaultdict
     q = defaultdict(lambda: Decimal('0'), ventas=Decimal('100'), unidades=1, cmv=Decimal('-40'),
                     comision=Decimal('-15'), impuestos=Decimal('-13'))
-    _, dg = cp._desglose(q, Decimal('32'), Decimal('32'))
-    p35 = Decimal(str(dg['precio_35']))
+    _, dg = cp._desglose(q, Decimal('32'), Decimal('32'), Decimal('0.35'))
+    p35 = Decimal(str(dg['precio_obj']))
     margen_a_ese_precio = (p35 - p35 * Decimal('0.28') - 40) / p35
     check(abs(margen_a_ese_precio - Decimal('0.35')) < Decimal('0.001') and dg['diagnostico'],
           'el precio sugerido deja exactamente el 35% y hay diagnóstico', str(dg))
@@ -1838,6 +1838,62 @@ def test_impuestos_devengados():
           'venta sin comisión facturada: se estima con el sale_fee de la orden (v3 ya facturada no)')
 
 
+def test_diagnostico():
+    seccion('Diagnóstico: qué corregir para llegar al objetivo')
+    from modules import contabilidad_diagnostico as dg
+
+    def fila(**kw):
+        partes = {'cmv': -30, 'comision': -15, 'cargo_fijo': -3, 'cuotas': 0, 'cupones': 0,
+                  'cadete': 0, 'impuestos': -12, 'ads': 0, 'envio_neto': 0}
+        partes.update(kw.pop('partes', {}))
+        f = {'item_id': 'MLA1', 'titulo': 'Faja', 'ventas': 100.0, 'unidades': 1, 'precio': 100.0,
+             'sin_costo': False, 'ads_pct': -partes['ads'], 'campanas': ['Fajas'],
+             'compradores_cuotas': {1: 19, 6: 1}, 'partes': partes}
+        f['margen_antes_ads'] = 100 + sum(v for k, v in partes.items() if k != 'ads')
+        f['margen'] = f['margen_antes_ads'] + partes['ads']
+        f['ads_max_pct'] = max(f['margen_antes_ads'] - 30, 0)
+        f['precio_obj'] = 130.0
+        f.update(kw)
+        return f
+
+    # Cuotas: 1 de 20 compradores (5%) → sacarlas sin riesgo, ahorra todo su costo
+    f = fila(partes={'cuotas': -6})
+    c = dg._analisis_cuotas(f, {'cuotas': 6, 'listing_type': 'gold_pro'})
+    acc = dg._acciones_producto(f, 0.30, 1, {}, c)
+    cu = [a for a in acc if a['regla'] == 'cuotas']
+    check(c['que'] == 'sacar' and c['riesgo'] == 'ninguno' and cu and cu[0]['impacto'] == 6
+          and 'Clásica' in cu[0]['accion'] and cu[0]['donde'] == 'MLA1',
+          'cuotas que casi nadie usa: sacarlas, con el número de publicación y lo que ahorra', str(cu))
+    # Cuotas que usa la mayoría y en más de 3 → mantener, sin acción
+    f = fila(partes={'cuotas': -6}, compradores_cuotas={1: 5, 6: 15})
+    c = dg._analisis_cuotas(f, {'cuotas': 6})
+    check(c['que'] == 'mantener' and not [a for a in dg._acciones_producto(f, 0.30, 1, {}, c)
+                                          if a['regla'] == 'cuotas'],
+          'si la mayoría compra en cuotas, no se recomienda sacarlas')
+    # Publicidad: margen antes de ads 40%, ads 15% → techo 10%, sobra 5
+    f = fila(partes={'ads': -15})
+    ads = [a for a in dg._acciones_producto(f, 0.30, 1, {}, None) if a['regla'] == 'ads']
+    check(ads and abs(ads[0]['impacto'] - 5) < 1e-6 and '10.0%' in ads[0]['accion']
+          and 'Fajas' in ads[0]['donde'],
+          'publicidad por encima del techo: dice el tope y la campaña', str(ads))
+    # Precio: sin ads no llega (antes 25%) → subir al precio objetivo
+    f = fila(partes={'cmv': -45})
+    pr = [a for a in dg._acciones_producto(f, 0.30, 1, {}, None) if a['regla'] == 'precio']
+    check(pr and pr[0]['riesgo'] == 'medio' and '$130' in pr[0]['accion'],
+          'si ni sin publicidad llega, sugiere el precio para el objetivo', str(pr))
+    # Sin costo → solo pedir el dato
+    acc = dg._acciones_producto(fila(sin_costo=True), 0.30, 1, {}, None)
+    check([a['regla'] for a in acc] == ['costo'], 'sin costo cargado solo pide el dato')
+
+    # Integración con la base: cierra con el margen por producto
+    from modules import contabilidad_productos as cp
+    d = dg.diagnosticar(date(2026, 11, 1), date(2026, 11, 30), 'CuentaAds', objetivo=0.30)
+    pp = cp.margen_por_producto(date(2026, 11, 1), date(2026, 11, 30), 'CuentaAds', objetivo=0.30)
+    check(abs(d['margen'] - pp['total']['margen']) < 0.01 and d['objetivo'] == 30
+          and all(a['clave'] for a in d['acciones']),
+          'el diagnóstico parte del mismo margen que Por producto', str(d['margen']))
+
+
 def main():
     print('═' * 70)
     print('TESTS DEL SISTEMA CONTABLE')
@@ -1876,6 +1932,7 @@ def main():
     test_filtro_cuenta_incluye_su_mp()
     test_publicidad_por_campania()
     test_publicidad_por_consumo()
+    test_diagnostico()
     seccion('Estado de resultados del informe')
     r = cont.resumen(date(2026, 11, 1), date(2026, 11, 30), 'CuentaFlex')
     er = cont.estado_resultados(r)

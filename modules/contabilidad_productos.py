@@ -14,7 +14,8 @@ Repartido, porque ML no lo informa por orden:
 
 Los totales cierran con `contabilidad.resumen(..., solo_operatoria=True)`.
 """
-from collections import defaultdict
+import os
+from collections import Counter, defaultdict
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -33,10 +34,32 @@ def _rango(desde, hasta):
             datetime.combine(hasta, datetime.max.time()))
 
 
-OBJETIVO = Decimal('0.35')   # margen objetivo de Guille sobre la venta
+OBJETIVO_DEFECTO = Decimal('0.30')   # margen objetivo sobre la venta (lo cambia Guille en Diagnóstico)
+_CONFIG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       'data', 'contabilidad_diagnostico.json')
 
 
-def _desglose(p: dict, antes_ads: Decimal, ganancia: Decimal):
+def config() -> dict:
+    from core.db_storage import db_load
+    try:
+        return db_load(_CONFIG) or {}
+    except Exception:
+        return {}
+
+
+def guardar_config(datos: dict):
+    from core.db_storage import db_save
+    db_save(_CONFIG, datos)
+
+
+def objetivo_guardado() -> Decimal:
+    try:
+        return Decimal(str(config().get('objetivo') or OBJETIVO_DEFECTO))
+    except Exception:
+        return OBJETIVO_DEFECTO
+
+
+def _desglose(p: dict, antes_ads: Decimal, ganancia: Decimal, objetivo: Decimal = OBJETIVO_DEFECTO):
     """
     En qué se va cada peso de la venta de un producto (por unidad y % del
     precio) y qué habría que corregir para llegar al objetivo.
@@ -48,7 +71,7 @@ def _desglose(p: dict, antes_ads: Decimal, ganancia: Decimal):
     """
     v, u = p['ventas'], Decimal(p['unidades'] or 1)
     if not v:
-        return [], {'diagnostico': [], 'precio_35': None, 'precio_prom': None,
+        return [], {'diagnostico': [], 'precio_obj': None, 'precio_prom': None,
                     'ads_max_pct': None}
     envio_neto = p['envios_ml'] + p['envio_cobrado'] + p['bonif_flex']
     lineas = [
@@ -70,24 +93,25 @@ def _desglose(p: dict, antes_ads: Decimal, ganancia: Decimal):
     # Con ella adentro, un producto con 20% de ads pedía precios absurdos.
     var = -(p['comision'] + p['cuotas'] + p['cupones'] + p['impuestos']) / v
     fijo_u = -(p['cmv'] + p['cargo_fijo'] + envio_neto + p['cadete']) / u
-    den = 1 - var - OBJETIVO
-    precio_35 = (fijo_u / den) if den > 0 else None
+    den = 1 - var - objetivo
+    precio_obj = (fijo_u / den) if den > 0 else None
     precio_prom = v / u
     margen, m_antes = ganancia / v, antes_ads / v
     ads_pct = -p['ads'] / v
-    ads_max = max(m_antes - OBJETIVO, Decimal('0'))
+    ads_max = max(m_antes - objetivo, Decimal('0'))
+    o = f'{objetivo * 100:.0f}%'
 
     diag = []
-    if margen >= OBJETIVO:
-        diag.append('Llega al objetivo del 35%.')
+    if margen >= objetivo:
+        diag.append(f'Llega al objetivo del {o}.')
     else:
-        if m_antes >= OBJETIVO:
+        if m_antes >= objetivo:
             diag.append(f'La publicidad se lleva {ads_pct * 100:.1f}% de lo vendido; '
-                        f'para quedar en 35% no puede pasar de {ads_max * 100:.1f}%.')
+                        f'para quedar en {o} no puede pasar de {ads_max * 100:.1f}%.')
         else:
-            if precio_35:
-                diag.append(f'Aun sin publicidad no llega al 35%: el precio tendría que '
-                            f'ser ~${precio_35:,.0f} (hoy promedia ${precio_prom:,.0f}).'
+            if precio_obj:
+                diag.append(f'Aun sin publicidad no llega al {o}: el precio tendría que '
+                            f'ser ~${precio_obj:,.0f} (hoy promedia ${precio_prom:,.0f}).'
                             .replace(',', '.'))
             if p['ads']:
                 diag.append(f'Y la publicidad ({ads_pct * 100:.1f}% de lo vendido) sale entera '
@@ -95,7 +119,7 @@ def _desglose(p: dict, antes_ads: Decimal, ganancia: Decimal):
         mayor = max(sin_ads, key=lambda l: -l[1])
         diag.append(f'Lo que más pesa: {mayor[0].lower()} ({-mayor[1] / v * 100:.1f}% del precio).')
     return desglose, {'diagnostico': diag,
-                      'precio_35': float(precio_35) if precio_35 else None,
+                      'precio_obj': float(precio_obj) if precio_obj else None,
                       'precio_prom': float(precio_prom),
                       'ads_max_pct': float(ads_max * 100)}
 
@@ -139,23 +163,26 @@ def _anuncios_de_la_base(desde, hasta, cuenta_alias, res) -> list:
         return out
 
 
-def _fila_suelta(titulo: str, ads=D0, otro=D0) -> dict:
+def _fila_suelta(titulo: str, ads=D0, otro=D0, campana: str = '') -> dict:
     ads, otro = Decimal(str(ads)), Decimal(str(otro))
     return {'item_id': '', 'titulo': titulo, 'unidades': 0, 'ventas': 0.0, 'cmv': 0.0,
             'cargos_ml': 0.0, 'envios': 0.0, 'impuestos': 0.0, 'ads': float(ads),
             'antes_ads': float(otro), 'ganancia': float(ads + otro),
             'margen_antes_ads': None, 'margen': None, 'ads_pct': None,
             'margen_calc': None, 'sin_costo': False, 'roi': None, 'desglose': [],
-            'diagnostico': [], 'precio_35': None, 'precio_prom': None, 'ads_max_pct': None}
+            'diagnostico': [], 'precio_obj': None, 'precio_prom': None, 'ads_max_pct': None,
+            'campana': campana}
 
 
 def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
-                        ads_por_item: dict = None, margen_calc: dict = None) -> dict:
+                        ads_por_item: dict = None, margen_calc: dict = None,
+                        objetivo: Decimal = None) -> dict:
     """
     ads_por_item: anuncios de Product Ads del período (API de ML):
                   [{item_id, campana_id, campana, gasto}].
     margen_calc: {item_id: margen de la calculadora, fracción}.
     """
+    obj = Decimal(str(objetivo)) if objetivo is not None else objetivo_guardado()
     res = cont.resumen(desde, hasta, cuenta_alias)
     por_rubro = {r['codigo']: Decimal(str(r['total'])) for r in res['por_rubro']}
     d0, d1 = _rango(desde, hasta)
@@ -178,6 +205,7 @@ def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
 
         prod = defaultdict(lambda: defaultdict(lambda: D0))
         titulo, flex_vendedor = {}, defaultdict(int)
+        compradores = defaultdict(Counter)   # item -> {cuotas en que pagó: ventas}
         for v in ventas:
             p = prod[orden_item[v.external_id]]
             titulo.setdefault(orden_item[v.external_id], v.concepto)
@@ -187,6 +215,10 @@ def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
             envio = (v.raw or {}).get('_envio') if isinstance(v.raw, dict) else None
             if envio and envio.get('logistica') == 'self_service' and not (envio.get('costo_comprador') or 0):
                 flex_vendedor[orden_item[v.external_id]] += 1
+            pagos = (v.raw or {}).get('payments') if isinstance(v.raw, dict) else None
+            cuotas = max((int(x.get('installments') or 1) for x in (pagos or [])
+                          if isinstance(x, dict) and x.get('status', 'approved') == 'approved'), default=1)
+            compradores[orden_item[v.external_id]][cuotas] += 1
 
         # Todo lo que cuelga de esas órdenes, en tandas (límite de parámetros)
         ids = list(orden_item)   # órdenes y envíos
@@ -294,7 +326,7 @@ def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
         ganancia = antes_ads + p['ads']
         v = p['ventas']
         calc = (margen_calc or {}).get(item)
-        desglose, diag = _desglose(p, antes_ads, ganancia)
+        desglose, diag = _desglose(p, antes_ads, ganancia, obj)
         filas.append({
             'item_id': item, 'titulo': titulo.get(item) or item,
             'unidades': int(p['unidades']), 'ventas': float(v),
@@ -309,12 +341,19 @@ def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
             'sin_costo': p['cmv'] == 0,
             'roi': float(ganancia / -p['cmv'] * 100) if p['cmv'] else None,
             'desglose': desglose, **diag,
+            'precio': float(v / p['unidades']) if p['unidades'] else None,
+            'partes': {k: float(p[k]) for k in ('cmv', 'comision', 'cargo_fijo', 'cuotas', 'cupones',
+                                                'cadete', 'impuestos', 'ads')}
+                      | {'envio_neto': float(p['envios_ml'] + p['envio_cobrado'] + p['bonif_flex'])},
+            'compradores_cuotas': dict(compradores[item]),
+            'campanas': sorted({nombre_camp.get(c) or str(c) for c in gasto_camp if item in items_camp[c]}),
         })
     filas.sort(key=lambda f: -f['ventas'])
 
     for cid, gasto in sorted(camp_sin_ventas.items(), key=lambda kv: -kv[1]):
         filas.append(_fila_suelta(f'Publicidad sin ventas en el período — campaña '
-                                  f'{nombre_camp.get(cid) or cid}', ads=-gasto))
+                                  f'{nombre_camp.get(cid) or cid}', ads=-gasto,
+                                  campana=nombre_camp.get(cid) or str(cid)))
     if abs(dif_ads) >= 1:
         filas.append(_fila_suelta('Publicidad: diferencia entre lo facturado por ML y lo '
                                   'registrado en las campañas (fechas de facturación)', ads=dif_ads))
@@ -344,4 +383,5 @@ def margen_por_producto(desde: date, hasta: date, cuenta_alias: str = None,
         # Control: la suma por producto tiene que dar la ganancia del resumen
         'ganancia_resumen': res['totales']['resultado'],
         'advertencias': res['advertencias'],
+        'objetivo': float(obj * 100),
     }

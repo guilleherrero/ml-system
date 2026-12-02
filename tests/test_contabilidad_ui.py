@@ -203,6 +203,11 @@ def test_render_con_datos(cliente):
     cuerpo_pp = rp.get_data(as_text=True)
     check('Qué corregir' in cuerpo_pp and 'ROI' in cuerpo_pp,
           'cada producto trae su desglose, qué corregir y el ROI')
+    rd = cliente.get('/contabilidad/diagnostico')
+    cuerpo_d = rd.get_data(as_text=True)
+    check(rd.status_code == 200 and 'Qué corregir' in cuerpo_d and 'Cuotas sin interés' in cuerpo_d
+          and 'Tu objetivo' in cuerpo_d,
+          'la pantalla de diagnóstico responde con acciones, cuotas y el objetivo', cuerpo_d[:300])
     ri = cliente.get('/contabilidad/informe?desde=2026-01-01&hasta=2026-12-31')
     cuerpo_ri = ri.get_data(as_text=True)
     check(ri.status_code == 200 and 'Estado de resultados' in cuerpo_ri

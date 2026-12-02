@@ -49,7 +49,7 @@
   </div></div>
   <div class="col-6 col-lg"><div class="app-card p-3">
     <div class="cont-sub">Margen real</div>
-    <div class="num {{ 'pp-bajo' if (t.margen or 0) < 35 }}" style="font-size:var(--text-h3)">{{ '%.1f'|format(t.margen or 0) }}%</div>
+    <div class="num {{ 'pp-bajo' if (t.margen or 0) < datos.objetivo }}" style="font-size:var(--text-h3)">{{ '%.1f'|format(t.margen or 0) }}%</div>
   </div></div>
   <div class="col-6 col-lg"><div class="app-card p-3">
     <div class="cont-sub" title="Ganancia ÷ costo de la mercadería vendida">ROI sobre mercadería</div>
@@ -97,7 +97,7 @@
           <td class="cont-num">{% if f.margen_antes_ads is not none %}{{ '%.1f'|format(f.margen_antes_ads) }}%{% endif %}</td>
           <td class="cont-num">{% if f.ads_pct %}{{ '%.1f'|format(f.ads_pct) }}%{% endif %}</td>
           <td class="cont-num"><strong>{{ f.ganancia | pesos }}</strong></td>
-          <td class="cont-num {{ 'pp-bajo' if f.margen is not none and f.margen < 35 }}">
+          <td class="cont-num {{ 'pp-bajo' if f.margen is not none and f.margen < datos.objetivo }}">
             {% if f.margen is not none %}<strong>{{ '%.1f'|format(f.margen) }}%</strong>{% endif %}
           </td>
           <td class="cont-num">{% if f.roi is not none %}{{ '%.0f'|format(f.roi) }}%{% endif %}</td>
@@ -136,8 +136,8 @@
                   <span class="cont-sub">· por cada $100 de mercadería volvieron ${{ '%.0f'|format(100 + f.roi) }}</span></div>
                 {% endif %}
                 <div class="cont-sub">
-                  {% if f.precio_35 %}Precio para 35%: <strong>{{ f.precio_35 | pesos }}</strong> · {% endif %}
-                  Publicidad máxima para 35%: <strong>{{ '%.1f'|format(f.ads_max_pct or 0) }}%</strong>
+                  {% if f.precio_obj %}Precio para {{ '%.0f'|format(datos.objetivo) }}%: <strong>{{ f.precio_obj | pesos }}</strong> · {% endif %}
+                  Publicidad máxima para {{ '%.0f'|format(datos.objetivo) }}%: <strong>{{ '%.1f'|format(f.ads_max_pct or 0) }}%</strong>
                 </div>
               </div>
             </div>

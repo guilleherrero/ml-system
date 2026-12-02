@@ -598,8 +598,8 @@ def cierre_periodo():
     )
 
 
-def _margen_calculadora(alias: str) -> dict:
-    """Margen de la calculadora de cada publicación (análisis diario)."""
+def _items_snapshot(alias: str) -> dict:
+    """Publicaciones del análisis diario de stock: {item_id: item}."""
     try:
         import os
         from core.db_storage import db_load
@@ -607,10 +607,15 @@ def _margen_calculadora(alias: str) -> dict:
         ruta = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                             'data', f'stock_{seguro}.json')
         snap = db_load(ruta) or {}
-        return {str(it.get('id')): it.get('margen_pct') for it in (snap.get('items') or [])
-                if it.get('id') and it.get('margen_pct') is not None}
+        return {str(it['id']): it for it in (snap.get('items') or []) if it.get('id')}
     except Exception:
         return {}
+
+
+def _margen_calculadora(alias: str) -> dict:
+    """Margen de la calculadora de cada publicación (análisis diario)."""
+    return {i: it['margen_pct'] for i, it in _items_snapshot(alias).items()
+            if it.get('margen_pct') is not None}
 
 
 @bp.route('/productos')
@@ -647,6 +652,62 @@ def informe():
                            desde=desde.isoformat(), hasta=hasta.isoformat(), cuenta=cuenta,
                            emitido=datetime.now().strftime('%d/%m/%Y %H:%M'),
                            auto=request.args.get('imprimir') == '1')
+
+
+def _diagnostico_ctx():
+    from modules import contabilidad_diagnostico as dg
+    from modules import contabilidad_productos as cp
+    cuenta = request.args.get('cuenta') or request.form.get('cuenta') or None
+    dias = 7 if request.args.get('dias') == '7' else 30
+    desde, hasta = dg.rango_defecto(dias=dias)
+    items = {}
+    for al in ([cuenta] if cuenta else cont.listar_cuentas()):
+        items.update(_items_snapshot(al))
+    hechas = cp.config().get('hechas', [])
+    d = dg.diagnosticar(desde, hasta, cuenta, items_ml=items, hechas=hechas)
+    return d, cuenta, dias, desde, hasta, hechas
+
+
+@bp.route('/diagnostico')
+def diagnostico():
+    from modules import contabilidad_diagnostico as dg
+    d, cuenta, dias, desde, hasta, hechas = _diagnostico_ctx()
+    return render_template('contabilidad_diagnostico.html', d=d, dias=dias,
+                           seguimiento=dg.seguimiento(hechas, cuenta),
+                           desde=desde.isoformat(), hasta=hasta.isoformat(),
+                           cuenta_sel=cuenta or '', **_ctx_base())
+
+
+@bp.route('/diagnostico/objetivo', methods=['POST'])
+def diagnostico_objetivo():
+    from modules import contabilidad_productos as cp
+    try:
+        obj = float(str(request.form.get('objetivo')).replace(',', '.')) / 100
+        if not 0.05 <= obj <= 0.8:
+            raise ValueError
+    except (TypeError, ValueError):
+        flash('El objetivo tiene que ser un porcentaje entre 5 y 80.', 'danger')
+    else:
+        conf = cp.config()
+        conf['objetivo'] = obj
+        cp.guardar_config(conf)
+    return redirect(url_for('contabilidad.diagnostico', cuenta=request.form.get('cuenta') or None))
+
+
+@bp.route('/diagnostico/hecha', methods=['POST'])
+def diagnostico_hecha():
+    """Marca (o desmarca) una acción. Se recalcula del lado del server: no se
+    confía en lo que manda el form salvo la clave."""
+    from modules import contabilidad_diagnostico as dg
+    clave = request.form.get('clave') or ''
+    if request.form.get('deshacer'):
+        dg.desmarcar(clave)
+    else:
+        d = _diagnostico_ctx()[0]
+        accion = next((a for a in d['acciones'] if a['clave'] == clave), None)
+        if accion:
+            dg.marcar_hecha(accion)
+    return redirect(url_for('contabilidad.diagnostico', cuenta=request.form.get('cuenta') or None))
 
 
 @bp.route('/api/resumen')

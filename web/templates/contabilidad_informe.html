@@ -172,7 +172,7 @@
         <td class="n">{% if f.margen_antes_ads is not none %}{{ f.margen_antes_ads | pct }}{% endif %}</td>
         <td class="n">{% if f.ads_pct %}{{ f.ads_pct | pct }}{% else %}—{% endif %}</td>
         <td class="n {{ 'neg' if f.ganancia < 0 }}">{{ f.ganancia | pesos }}</td>
-        <td class="n {{ 'bajo' if f.margen is not none and f.margen < 35 }}">{% if f.margen is not none %}{{ f.margen | pct }}{% endif %}</td>
+        <td class="n {{ 'bajo' if f.margen is not none and f.margen < prod.objetivo }}">{% if f.margen is not none %}{{ f.margen | pct }}{% endif %}</td>
         <td class="n">{% if f.roi is not none %}{{ f.roi | pct(0) }}{% endif %}</td>
       </tr>
       {% endfor %}
@@ -190,7 +190,7 @@
       <td class="n">{{ prod.total.roi | pct(0) }}</td>
     </tr></tfoot>
   </table>
-  <div class="notas" style="margin-top:6px;border:none;padding:0">En rojo, los productos por debajo del 35% de margen objetivo.</div>
+  <div class="notas" style="margin-top:6px;border:none;padding:0">En rojo, los productos por debajo del {{ '%.0f'|format(prod.objetivo) }}% de margen objetivo.</div>
 
 </div>
 {% if auto %}<script>addEventListener('load', function () { setTimeout(function () { window.print(); }, 300); });</script>{% endif %}

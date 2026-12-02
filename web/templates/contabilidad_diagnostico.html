@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% set tema_listo = true %}
+{% block title %} — Diagnóstico{% endblock %}
+
+{% block content %}
+{% include "_contabilidad_estilos.html" %}
+<style>
+  .dg-head { font-size: var(--text-h3); font-weight: var(--font-weight-bold); }
+  .dg-bajo { color: var(--color-critical-500); }
+  .dg-ok { color: var(--color-success-500); }
+  .dg-hecha td { opacity: .55; }
+  .dg-mla { font-family: var(--font-mono, monospace); font-size: var(--text-xs); }
+</style>
+
+{% set activa = "diagnostico" %}
+{% set subtitulo = "Qué corregir, publicación por publicación, para llegar a tu margen sin perder ventas. Se actualiza solo cada madrugada." %}
+{% include "_contabilidad_tabs.html" %}
+
+{% set riesgo_badge = {'ninguno': ('app-badge-ok', 'Ninguno'), 'bajo': ('app-badge-info', 'Bajo'),
+                       'medio': ('app-badge-warn', 'Medio'), 'dato': ('app-badge-neutral', 'Falta un dato')} %}
+{% macro mla(iid) -%}
+  {%- if iid %}<a class="dg-mla" target="_blank" rel="noopener"
+     href="https://articulo.mercadolibre.com.ar/{{ iid[:3] }}-{{ iid[3:] }}">{{ iid }}</a>{% endif -%}
+{%- endmacro %}
+
+<form method="get" class="cont-filtros">
+  <div class="cont-rangos">
+    <a href="?dias=30&cuenta={{ cuenta_sel }}" style="{{ 'font-weight:bold' if dias == 30 }}">Últimos 30 días</a>
+    <a href="?dias=7&cuenta={{ cuenta_sel }}" style="{{ 'font-weight:bold' if dias == 7 }}">Últimos 7 días</a>
+  </div>
+  <div class="cont-sub ms-2">{{ desde | fecha_corta }} al {{ hasta | fecha_corta }} · montos llevados a 30 días</div>
+</form>
+
+<div class="app-card p-3 mb-3">
+  <div class="d-flex flex-wrap justify-content-between gap-3 align-items-start">
+    <div>
+      <div class="dg-head">
+        Margen: <span class="{{ 'dg-bajo' if (d.margen or 0) < d.objetivo else 'dg-ok' }}">{{ d.margen | pct }}</span>
+        · Objetivo: {{ d.objetivo | pct(0) }}
+        {% if d.faltan_pts > 0 %}· Faltan {{ d.faltan_pts | pct }} (≈ {{ d.faltan_pesos | pesos }}/mes){% else %}· ¡Llegás!{% endif %}
+      </div>
+      {% if d.faltan_pts > 0 %}
+      <div class="mt-1">
+        Con las correcciones de riesgo ninguno o bajo llegás a <strong>{{ d.margen_bajo_riesgo | pct }}</strong>.
+        Sumando las de precio, a <strong>{{ d.margen_con_precio | pct }}</strong>.
+      </div>
+      {% endif %}
+    </div>
+    <form method="post" action="{{ url_for('contabilidad.diagnostico_objetivo') }}" class="d-flex gap-1 align-items-end cont-filtros mb-0">
+      <input type="hidden" name="cuenta" value="{{ cuenta_sel }}">
+      <div><label for="objetivo">Tu objetivo (%)</label>
+        <input id="objetivo" name="objetivo" type="number" min="5" max="80" step="1" style="width:80px" value="{{ '%.0f'|format(d.objetivo) }}"></div>
+      <button class="app-btn app-btn-secondary">Guardar</button>
+    </form>
+  </div>
+  {% for a in d.advertencias if a.nivel != 'critico' %}<div class="cont-sub mt-1">{{ a.texto }}</div>{% endfor %}
+</div>
+
+<h2 style="font-size:var(--text-h4)">Qué corregir</h2>
+<div class="cont-sub mb-2">Ordenado por riesgo de perder ventas y por cuánto suma. Al hacerlo, marcalo: en unos días ves abajo si funcionó.</div>
+<div class="app-card mb-4">
+  <div class="table-responsive">
+    <table class="table app-data-table mb-0">
+      <thead><tr>
+        <th>Riesgo de perder ventas</th><th>Qué hacer</th><th>Publicación / dónde</th>
+        <th class="cont-num">Suma por mes</th><th></th>
+      </tr></thead>
+      <tbody>
+      {% for a in d.acciones %}
+        {% set rb = riesgo_badge[a.riesgo] %}
+        <tr class="{{ 'dg-hecha' if a.hecha }}">
+          <td><span class="badge {{ rb[0] }}">{{ rb[1] }}</span></td>
+          <td><strong>{{ a.accion }}</strong><div class="cont-sub">{{ a.detalle }}</div></td>
+          <td>{{ a.titulo[:50] if a.item_id else '' }}
+            <div>{{ mla(a.item_id) }}{% if a.donde != a.item_id %}{% if a.item_id %} · {% endif %}<span class="cont-sub">{{ a.donde }}</span>{% endif %}
+            {% if a.margen is not none %}<span class="cont-sub"> · margen {{ a.margen | pct }}</span>{% endif %}</div></td>
+          <td class="cont-num">{% if a.impacto %}<strong>+{{ a.impacto | pesos }}</strong>{% else %}—{% endif %}</td>
+          <td>
+            <form method="post" action="{{ url_for('contabilidad.diagnostico_hecha') }}" class="mb-0">
+              <input type="hidden" name="clave" value="{{ a.clave }}">
+              <input type="hidden" name="cuenta" value="{{ cuenta_sel }}">
+              {% if a.hecha %}
+                <span class="cont-sub">Hecha {{ a.hecha.fecha | fecha_corta }}</span>
+                <button name="deshacer" value="1" class="btn btn-link btn-sm p-0">deshacer</button>
+              {% else %}
+                <button class="app-btn app-btn-secondary" title="Ya lo corregí">✓ Hecha</button>
+              {% endif %}
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="cont-sub">Nada para corregir: todos los productos llegan al objetivo.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<h2 style="font-size:var(--text-h4)">Cuotas sin interés, publicación por publicación</h2>
+<div class="cont-sub mb-2">
+  Cuántos compradores pagaron de verdad en cuotas. Si son pocos, sacarlas casi no cambia las ventas y el costo deja de salir de tu margen.
+</div>
+<div class="app-card mb-4">
+  <div class="table-responsive">
+    <table class="table app-data-table mb-0">
+      <thead><tr>
+        <th>Publicación</th><th class="cont-num">Ofrece</th><th class="cont-num">Pagaron en cuotas</th>
+        <th class="cont-num">Más de 3</th><th class="cont-num">Te costaron (30 d)</th><th class="cont-num">Margen</th><th>Recomendación</th>
+      </tr></thead>
+      <tbody>
+      {% for c in d.cuotas %}
+        <tr>
+          <td>{{ c.titulo[:50] }}<div>{{ mla(c.item_id) }}</div></td>
+          <td class="cont-num">{{ c.ofrece ~ ' cuotas' if c.ofrece and c.ofrece > 1 else '—' }}</td>
+          <td class="cont-num">{{ c.en_cuotas }} de {{ c.ventas }} ({{ c.pct | pct(0) }})</td>
+          <td class="cont-num">{{ c.pct_mas_3 | pct(0) }}</td>
+          <td class="cont-num">{{ (c.costo * 30 / d.dias) | pesos }}<div class="cont-sub">{{ c.costo_pct | pct }} de lo vendido</div></td>
+          <td class="cont-num {{ 'dg-bajo' if c.margen < d.objetivo }}">{{ c.margen | pct }}</td>
+          <td>
+            {% if c.que == 'sacar' %}<span class="badge {{ riesgo_badge[c.riesgo][0] }}">Sacarlas</span>
+              <span class="cont-sub">{{ 'pasar a Clásica' if c.premium else 'quitar la campaña de cuotas' }}</span>
+            {% elif c.que == 'bajar_a_3' %}<span class="badge app-badge-info">Bajar a 3</span>
+            {% else %}<span class="badge app-badge-neutral">Mantener</span>
+              <span class="cont-sub">la mayoría compra en cuotas</span>{% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="cont-sub">Ninguna publicación pagó cuotas sin interés en el período.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if d.crecer %}
+<h2 style="font-size:var(--text-h4)">Para vender más sin bajar del objetivo</h2>
+<div class="cont-sub mb-2">Estos productos tienen margen de sobra: podés invertir más en publicidad hasta el tope sin quedar debajo de {{ d.objetivo | pct(0) }}.</div>
+<div class="app-card mb-4">
+  <div class="table-responsive">
+    <table class="table app-data-table mb-0">
+      <thead><tr><th>Publicación</th><th class="cont-num">Margen</th><th class="cont-num">Publicidad hoy</th>
+        <th class="cont-num">Publicidad máxima</th><th class="cont-num">Ventas (30 d)</th></tr></thead>
+      <tbody>
+      {% for c in d.crecer %}
+        <tr><td>{{ c.titulo[:50] }}<div>{{ mla(c.item_id) }}</div></td>
+          <td class="cont-num dg-ok">{{ c.margen | pct }}</td>
+          <td class="cont-num">{{ c.ads_pct | pct }}</td>
+          <td class="cont-num"><strong>{{ c.ads_max_pct | pct }}</strong></td>
+          <td class="cont-num">{{ c.ventas | pesos }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if seguimiento %}
+<h2 style="font-size:var(--text-h4)">Lo que ya corregiste: ¿funcionó?</h2>
+<div class="cont-sub mb-2">Margen y ventas por día del producto desde que lo marcaste, contra los 30 días anteriores.</div>
+<div class="app-card mb-4">
+  <div class="table-responsive">
+    <table class="table app-data-table mb-0">
+      <thead><tr><th>Acción</th><th>Fecha</th><th class="cont-num">Margen antes → ahora</th>
+        <th class="cont-num">Ventas por día antes → ahora</th></tr></thead>
+      <tbody>
+      {% for h in seguimiento %}
+        {% set dp = h.despues %}
+        <tr><td>{{ h.accion }}<div>{{ h.titulo[:50] }} {{ mla(h.item_id) }}</div></td>
+          <td>{{ h.fecha | fecha_corta }}</td>
+          <td class="cont-num">{{ h.margen_antes | pct }} →
+            {% if dp and dp.margen is not none %}<strong class="{{ 'dg-ok' if dp.margen >= (h.margen_antes or 0) else 'dg-bajo' }}">{{ dp.margen | pct }}</strong>
+            {% else %}<span class="cont-sub">sin ventas aún</span>{% endif %}</td>
+          <td class="cont-num">{{ (h.ventas_dia_antes or 0) | pesos }} →
+            {% if dp %}<strong class="{{ 'dg-ok' if dp.ventas_dia >= (h.ventas_dia_antes or 0) * 0.9 else 'dg-bajo' }}">{{ dp.ventas_dia | pesos }}</strong>
+              <span class="cont-sub">({{ dp.dias }} d)</span>
+            {% else %}<span class="cont-sub">desde mañana</span>{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
