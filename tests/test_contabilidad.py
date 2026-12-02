@@ -1866,6 +1866,9 @@ def test_diagnostico():
           'cuotas que casi nadie usa: sacarlas, con el número de publicación y lo que ahorra', str(cu))
     c = dg._analisis_cuotas(fila(partes={'cuotas': -6}, compradores_cuotas={1: 2}), {})
     check(c['riesgo'] == 'bajo', 'con 2 ventas no se afirma riesgo ninguno (muestra chica)')
+    c = dg._analisis_cuotas(fila(partes={'cuotas': -6}, compradores_cuotas={1: 18, 6: 8}), {'cuotas': 3})
+    check(c['en_cuotas'] == 0 and c['que'] == 'sacar',
+          'quien pagó en más cuotas de las ofrecidas sin interés pagó interés: no cuenta como afectado')
     # Cuotas que usa la mayoría y en más de 3 → mantener, sin acción
     f = fila(partes={'cuotas': -6}, compradores_cuotas={1: 5, 6: 15})
     c = dg._analisis_cuotas(f, {'cuotas': 6})

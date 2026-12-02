@@ -46,22 +46,26 @@ def _analisis_cuotas(f: dict, item_ml: dict) -> dict | None:
         return None
     comp = {int(k): v for k, v in (f.get('compradores_cuotas') or {}).items()}
     total = sum(comp.values()) or 1
-    en_cuotas = sum(v for k, v in comp.items() if k > 1)
-    hasta_3 = sum(v for k, v in comp.items() if 1 < k <= 3)
+    # Quien pagó en más cuotas de las que se ofrecen sin interés pagó interés:
+    # sacarlas no lo afecta. Si no se sabe cuántas se ofrecen, cuentan todas.
+    ofrece = item_ml.get('cuotas') if (item_ml.get('cuotas') or 0) > 1 else None
+    tope = ofrece or 99
+    en_cuotas = sum(v for k, v in comp.items() if 1 < k <= tope)
+    hasta_3 = sum(v for k, v in comp.items() if 1 < k <= min(3, tope))
     pct = en_cuotas / total
     pct_mas_3 = (en_cuotas - hasta_3) / total
     if pct <= CUOTAS_RIESGO_BAJO:
         riesgo, que = ('ninguno' if total >= MUESTRA_MINIMA else 'bajo'), 'sacar'
     elif pct <= CUOTAS_RIESGO_MEDIO:
         riesgo, que = 'bajo', 'sacar'
-    elif pct_mas_3 <= CUOTAS_RIESGO_MEDIO and (item_ml.get('cuotas') or 6) > 3:
+    elif pct_mas_3 <= CUOTAS_RIESGO_MEDIO and (ofrece or 0) > 3:
         riesgo, que = 'bajo', 'bajar_a_3'
     else:
         riesgo, que = 'medio', 'mantener'
     return {'item_id': f['item_id'], 'titulo': f['titulo'], 'ventas': total,
             'en_cuotas': en_cuotas, 'pct': pct * 100, 'pct_mas_3': pct_mas_3 * 100,
             'costo': costo, 'costo_pct': costo / f['ventas'] * 100 if f['ventas'] else 0,
-            'ofrece': item_ml.get('cuotas'), 'premium': item_ml.get('listing_type') == 'gold_pro',
+            'ofrece': ofrece, 'premium': item_ml.get('listing_type') == 'gold_pro',
             'riesgo': riesgo, 'que': que, 'margen': f['margen']}
 
 
