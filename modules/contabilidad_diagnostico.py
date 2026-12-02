@@ -27,8 +27,15 @@ ENVIO_ALTO = 0.12             # envío neto + cadete, del precio
 MARGEN_DE_SOBRA = 0.08        # puntos sobre el objetivo para invertir en crecer
 
 
+MUESTRA_MINIMA = 5           # ventas para confiar en "casi nadie usa cuotas"
+
+
 def _pesos(x) -> str:
     return f'${x:,.0f}'.replace(',', '.')
+
+
+def _pc(x, dec=1) -> str:
+    return f'{x:.{dec}f}'.replace('.', ',') + '%'
 
 
 def _analisis_cuotas(f: dict, item_ml: dict) -> dict | None:
@@ -44,7 +51,7 @@ def _analisis_cuotas(f: dict, item_ml: dict) -> dict | None:
     pct = en_cuotas / total
     pct_mas_3 = (en_cuotas - hasta_3) / total
     if pct <= CUOTAS_RIESGO_BAJO:
-        riesgo, que = 'ninguno', 'sacar'
+        riesgo, que = ('ninguno' if total >= MUESTRA_MINIMA else 'bajo'), 'sacar'
     elif pct <= CUOTAS_RIESGO_MEDIO:
         riesgo, que = 'bajo', 'sacar'
     elif pct_mas_3 <= CUOTAS_RIESGO_MEDIO and (item_ml.get('cuotas') or 6) > 3:
@@ -79,7 +86,7 @@ def _acciones_producto(f: dict, obj: float, k: float, item_ml: dict, cuotas: dic
 
     if pt['cupones'] < 0:
         acc('cupones', 'bajo', 'Salir de los cupones de descuento',
-            f'Te costaron {_pesos(-pt["cupones"] * k)} por mes ({-pt["cupones"] / v * 100:.1f}% de lo vendido).',
+            f'Te costaron {_pesos(-pt["cupones"] * k)} por mes ({_pc(-pt["cupones"] / v * 100, 1)} de lo vendido).',
             -pt['cupones'], 'Promociones de ML')
 
     if cuotas and cuotas['que'] != 'mantener' and (m < obj or cuotas['riesgo'] == 'ninguno'):
@@ -88,13 +95,13 @@ def _acciones_producto(f: dict, obj: float, k: float, item_ml: dict, cuotas: dic
             accion = f'Sacarle las cuotas sin interés ({como})'
             ahorro = cuotas['costo']
             detalle = (f'Solo {cuotas["en_cuotas"]} de {cuotas["ventas"]} compradores pagaron en cuotas '
-                       f'({cuotas["pct"]:.0f}%). Te costaron {cuotas["costo_pct"]:.1f}% de lo vendido.')
+                       f'({_pc(cuotas["pct"], 0)}). Te costaron {_pc(cuotas["costo_pct"], 1)} de lo vendido.')
         else:
             accion = 'Bajar las cuotas sin interés a 3'
             # ponytail: ahorro proporcional a los que pagaban en más de 3; el
             # costo real por cuota no viene separado por compra.
             ahorro = cuotas['costo'] * cuotas['pct_mas_3'] / cuotas['pct'] if cuotas['pct'] else 0
-            detalle = (f'{cuotas["pct"]:.0f}% paga en cuotas, pero solo {cuotas["pct_mas_3"]:.0f}% '
+            detalle = (f'{_pc(cuotas["pct"], 0)} paga en cuotas, pero solo {_pc(cuotas["pct_mas_3"], 0)} '
                        f'usa más de 3.')
         acc('cuotas', cuotas['riesgo'], accion, detalle, ahorro)
 
@@ -104,39 +111,39 @@ def _acciones_producto(f: dict, obj: float, k: float, item_ml: dict, cuotas: dic
         exceso = (ads_pct - ads_max) * v
         if ads_max < 0.005:
             acc('ads', 'medio', 'Pausar la publicidad de esta publicación',
-                f'A este precio no hay margen para publicidad: se lleva {ads_pct * 100:.1f}% '
-                f'de lo vendido y te deja en {f["margen"]:.1f}%.', exceso, f'Campaña {campanas}')
+                f'A este precio no hay margen para publicidad: se lleva {_pc(ads_pct * 100, 1)} '
+                f'de lo vendido y te deja en {_pc(f["margen"], 1)}.', exceso, f'Campaña {campanas}')
         else:
-            acc('ads', 'bajo', f'Que la publicidad no pase de {ads_max * 100:.1f}% de lo que vende',
-                f'Hoy se lleva {ads_pct * 100:.1f}%. Bajá el presupuesto o el ACOS objetivo '
+            acc('ads', 'bajo', f'Que la publicidad no pase de {_pc(ads_max * 100, 1)} de lo que vende',
+                f'Hoy se lleva {_pc(ads_pct * 100, 1)}. Bajá el presupuesto o el ACOS objetivo '
                 f'de la campaña de a poco.', exceso, f'Campaña {campanas}')
 
     if m_antes < obj and f['precio_obj'] and f['precio']:
         sube = f['precio_obj'] / f['precio'] - 1
         if sube > 0.5:
             acc('precio', 'medio', 'Revisar si conviene seguir vendiéndolo así',
-                f'Para llegar al {obj * 100:.0f}% el precio tendría que subir {sube * 100:.0f}% '
+                f'Para llegar al {_pc(obj * 100, 0)} el precio tendría que subir {_pc(sube * 100, 0)} '
                 f'(a {_pesos(f["precio_obj"])}). Primero bajá el costo o los cargos.', proyecta=False)
         else:
             acc('precio', 'medio', f'Subir el precio de {_pesos(f["precio"])} a {_pesos(f["precio_obj"])}',
-                f'Aun sin publicidad no llega al {obj * 100:.0f}%. Subí de a 5% y medí las ventas '
+                f'Aun sin publicidad no llega al {_pc(obj * 100, 0)}. Subí de a 5% y medí las ventas '
                 f'una semana antes del siguiente paso.', (obj - m_antes) * v)
 
     if m < obj:
         cf = -pt['cargo_fijo'] / v
         if cf > CARGO_FIJO_ALTO:
             acc('kit', 'medio', 'Publicar un kit x2',
-                f'El cargo fijo de ML se lleva {cf * 100:.1f}% del precio; en un kit se paga una vez '
+                f'El cargo fijo de ML se lleva {_pc(cf * 100, 1)} del precio; en un kit se paga una vez '
                 f'cada 2 unidades.', proyecta=False)
         cmv = -pt['cmv'] / v
         if cmv > MERCADERIA_ALTA:
             acc('mercaderia', 'ninguno', 'Negociar el costo con el proveedor',
-                f'La mercadería es {cmv * 100:.1f}% del precio. Cada punto que bajes es margen directo '
+                f'La mercadería es {_pc(cmv * 100, 1)} del precio. Cada punto que bajes es margen directo '
                 f'sin tocar la publicación.', proyecta=False, donde='Proveedor')
         env = -(pt['envio_neto'] + pt['cadete']) / v
         if env > ENVIO_ALTO:
             acc('envio', 'medio', 'Revisar el envío',
-                f'Envío y cadete se llevan {env * 100:.1f}% del precio. Si está debajo del mínimo de '
+                f'Envío y cadete se llevan {_pc(env * 100, 1)} del precio. Si está debajo del mínimo de '
                 f'envío gratis, que lo pague el comprador; si no, sumalo al precio.', proyecta=False)
     return out
 

@@ -1864,6 +1864,8 @@ def test_diagnostico():
     check(c['que'] == 'sacar' and c['riesgo'] == 'ninguno' and cu and cu[0]['impacto'] == 6
           and 'Clásica' in cu[0]['accion'] and cu[0]['donde'] == 'MLA1',
           'cuotas que casi nadie usa: sacarlas, con el número de publicación y lo que ahorra', str(cu))
+    c = dg._analisis_cuotas(fila(partes={'cuotas': -6}, compradores_cuotas={1: 2}), {})
+    check(c['riesgo'] == 'bajo', 'con 2 ventas no se afirma riesgo ninguno (muestra chica)')
     # Cuotas que usa la mayoría y en más de 3 → mantener, sin acción
     f = fila(partes={'cuotas': -6}, compradores_cuotas={1: 5, 6: 15})
     c = dg._analisis_cuotas(f, {'cuotas': 6})
@@ -1873,7 +1875,7 @@ def test_diagnostico():
     # Publicidad: margen antes de ads 40%, ads 15% → techo 10%, sobra 5
     f = fila(partes={'ads': -15})
     ads = [a for a in dg._acciones_producto(f, 0.30, 1, {}, None) if a['regla'] == 'ads']
-    check(ads and abs(ads[0]['impacto'] - 5) < 1e-6 and '10.0%' in ads[0]['accion']
+    check(ads and abs(ads[0]['impacto'] - 5) < 1e-6 and '10,0%' in ads[0]['accion']
           and 'Fajas' in ads[0]['donde'],
           'publicidad por encima del techo: dice el tope y la campaña', str(ads))
     # Precio: sin ads no llega (antes 25%) → subir al precio objetivo
