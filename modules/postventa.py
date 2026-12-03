@@ -367,7 +367,7 @@ def preguntas_sin_responder(client) -> list[dict]:
             titulos[b.get('id')] = b.get('title')
     return [{'tipo': 'pregunta', 'id': str(q.get('id')), 'texto': q.get('text', '').strip(),
              'item_id': q.get('item_id'), 'producto': titulos.get(q.get('item_id')),
-             'recibido': q.get('date_created'),
+             'recibido': q.get('date_created'), 'comprador_id': (q.get('from') or {}).get('id'),
              'horas_esperando': (-horas_hasta(q.get('date_created'))) if q.get('date_created') else None}
             for q in qs]
 

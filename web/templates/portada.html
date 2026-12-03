@@ -1,0 +1,418 @@
+{% extends "base.html" %}
+{% set tema_listo = true %}{# diseño nuevo: soporta oscuro y claro #}
+{% block title %} — Inicio{% endblock %}
+
+{% block content %}
+<style>
+/* ── Fechas ── */
+.in-fechas{display:flex;gap:.6rem;overflow-x:auto;padding-bottom:.3rem;margin-bottom:.5rem;scroll-snap-type:x mandatory}
+.in-fecha{flex:1 0 170px;max-width:240px;scroll-snap-align:start;border:1px solid var(--app-border);background:var(--app-surface);
+  border-radius:var(--radius-card);padding:.65rem .8rem;cursor:pointer;text-align:left;color:var(--app-text)}
+.in-fecha:hover,.in-fecha.on{border-color:var(--app-text)}
+.in-fecha.urg{border-color:var(--color-critical-400);box-shadow:inset 3px 0 0 var(--color-critical-500)}
+.in-fecha .nom{font-weight:700;font-size:.88rem}
+.in-fecha .dia{font-size:.76rem;color:var(--app-muted)}
+.in-fecha .falta{font-weight:800;font-size:.95rem;margin-top:.25rem}
+.in-fecha.urg .falta{color:var(--color-critical-500)}
+.in-fecha .prep{display:inline-block;margin-top:.3rem;font-size:.68rem;font-weight:800;letter-spacing:.02em;text-transform:uppercase;
+  color:var(--color-critical-700);background:var(--color-critical-100);border-radius:var(--radius-sm);padding:1px 6px}
+.in-ideas{border:1px solid var(--app-border);border-radius:var(--radius-card);background:var(--app-surface);padding:.8rem 1rem;margin-bottom:.4rem}
+.in-ideas ol{margin:.4rem 0 0;padding-left:1.2rem;font-size:.86rem}
+.in-ideas li{margin-bottom:.25rem}
+/* ── Secciones ── */
+.in-sec{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;justify-content:space-between;margin:1.8rem 0 .8rem;
+  padding-bottom:.45rem;border-bottom:1px solid var(--app-text)}
+.in-sec h2{font-size:1.05rem;font-weight:700;margin:0;display:flex;align-items:center;gap:.45rem}
+.in-sec .cnt{background:var(--app-text);color:var(--app-bg);border-radius:999px;font-size:.75rem;padding:1px 9px;font-weight:700}
+.in-seg{display:inline-flex;border:1px solid var(--app-border);border-radius:var(--radius-ctl);overflow:hidden}
+.in-seg button{border:0;background:var(--app-surface);color:var(--app-text-2);padding:.3rem .8rem;font-size:.8rem;font-weight:600}
+.in-seg button+button{border-left:1px solid var(--app-border)}
+.in-seg button.on{background:var(--app-text);color:var(--app-bg)}
+.in-ctl{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.in-ctl select{width:auto;font-size:.8rem}
+/* ── KPIs ── */
+.in-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.7rem}
+.in-kpi{border:1px solid var(--app-border);background:var(--app-surface);border-radius:var(--radius-card);padding:.75rem .9rem;cursor:pointer}
+.in-kpi.on{border-color:var(--app-text);box-shadow:inset 0 -3px 0 var(--brand)}
+.in-kpi .l{font-size:.78rem;color:var(--app-text-2)}
+.in-kpi .n{font-size:1.5rem;font-weight:700;letter-spacing:-.02em;line-height:1.2;margin-top:2px}
+.in-kpi .c{font-size:.78rem;font-weight:700;margin-top:3px}
+.up{color:var(--color-success-500)} .down{color:var(--color-critical-500)} .flat{color:var(--app-muted)}
+.in-graf{border:1px solid var(--app-border);background:var(--app-surface);border-radius:var(--radius-card);padding:.8rem;margin-top:.8rem}
+.in-graf .cab{display:flex;justify-content:space-between;flex-wrap:wrap;gap:.4rem;font-size:.82rem;color:var(--app-text-2);margin-bottom:.4rem}
+.in-graf .lienzo{position:relative;height:260px}
+@media (max-width:600px){.in-graf .lienzo{height:200px}.in-kpi .n{font-size:1.2rem}}
+/* ── Productos ── */
+.in-prods{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:.7rem}
+.in-prod{border:1px solid var(--app-border);background:var(--app-surface);border-radius:var(--radius-card);padding:.7rem;cursor:pointer;
+  display:flex;flex-direction:column;gap:.45rem;text-align:left;color:var(--app-text);position:relative}
+.in-prod:hover{border-color:var(--app-text)}
+.in-prod .pos{position:absolute;top:.5rem;left:.5rem;background:var(--app-text);color:var(--app-bg);border-radius:999px;
+  width:1.6rem;height:1.6rem;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.8rem}
+.in-prod img,.in-prod .sinimg{width:100%;height:130px;object-fit:contain;background:#fff;border-radius:var(--radius-sm)}
+.in-prod .sinimg{display:flex;align-items:center;justify-content:center;color:var(--app-muted);font-size:1.6rem;background:var(--app-surface-2)}
+.in-prod .tit{font-size:.82rem;font-weight:600;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.in-prod .met{font-size:1.05rem;font-weight:800}
+.in-prod .sub{font-size:.74rem;color:var(--app-muted)}
+/* ── Detalle (offcanvas) ── */
+#detalle{width:min(520px,100vw);background:var(--app-bg);color:var(--app-text)}
+#detalle .offcanvas-header{border-bottom:1px solid var(--app-border)}
+.dt-res{font-size:1rem;font-weight:600;background:var(--app-surface);border-left:3px solid var(--brand);padding:.7rem .9rem;border-radius:var(--radius-sm);margin-bottom:1rem}
+.dt-grid{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:1rem}
+.dt-box{border:1px solid var(--app-border);border-radius:var(--radius-ctl);padding:.55rem .7rem;background:var(--app-surface)}
+.dt-box .l{font-size:.74rem;color:var(--app-text-2)} .dt-box .n{font-weight:700;font-size:1.05rem} .dt-box .s{font-size:.74rem}
+.dt-lienzo{position:relative;height:150px;margin-bottom:1rem}
+/* ── Pendientes ── */
+.in-pend{border-bottom:1px solid var(--app-border);padding:.75rem .25rem;display:flex;gap:.8rem;align-items:flex-start;flex-wrap:wrap;
+  transition:opacity .3s ease,transform .3s ease,max-height .35s ease;max-height:400px;overflow:hidden}
+.in-pend.saliendo{opacity:0;transform:translateX(40px);max-height:0;padding-top:0;padding-bottom:0}
+.in-pend .dot{width:.7rem;height:.7rem;border-radius:50%;margin-top:.35rem;flex:none}
+.dot.rojo{background:var(--color-critical-500)} .dot.amarillo{background:var(--color-warning-500)} .dot.verde{background:var(--color-success-500)}
+.in-pend .cuerpo{flex:1;min-width:14rem}
+.in-pend .cab{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;font-size:.8rem}
+.in-pend .tipo{font-weight:800;font-size:.72rem;text-transform:uppercase;letter-spacing:.03em}
+.tipo.reclamo{color:var(--color-critical-500)} .tipo.pregunta{color:var(--color-info-600)}
+.in-pend .cli{font-weight:700}
+.in-pend .txt{font-size:.88rem;margin-top:.2rem}
+.in-pend .prod{font-size:.76rem;color:var(--app-muted);margin-top:.15rem}
+.in-pend .lado{display:flex;flex-direction:column;align-items:flex-end;gap:.35rem;min-width:10rem}
+.in-pend .espera{font-weight:800;font-size:.8rem;white-space:nowrap}
+.espera.rojo{color:var(--color-critical-500)} .espera.amarillo{color:var(--color-warning-700)} .espera.verde{color:var(--color-success-500)}
+.in-pend .acc{display:flex;gap:.3rem;flex-wrap:wrap;justify-content:flex-end}
+.in-pend .acc .btn{font-size:.75rem;padding:.2rem .6rem}
+.in-vacio{padding:1.6rem .5rem;text-align:center;color:var(--app-muted);border:1px dashed var(--app-border);border-radius:var(--radius-card)}
+.in-error{padding:.8rem 1rem;border:1px solid var(--color-critical-400);border-radius:var(--radius-ctl);color:var(--color-critical-700);
+  background:var(--color-critical-100);font-size:.85rem}
+.in-aviso{font-size:.76rem;color:var(--app-muted);margin-top:.4rem}
+.esq{background:linear-gradient(90deg,var(--app-surface-2),var(--app-surface),var(--app-surface-2));background-size:200% 100%;
+  animation:esq 1.2s infinite linear;border-radius:var(--radius-card)}
+@keyframes esq{to{background-position:-200% 0}}
+/* Toast deshacer */
+#deshacer{position:fixed;left:50%;bottom:5rem;transform:translateX(-50%) translateY(150%);background:var(--app-text);color:var(--app-bg);
+  border-radius:var(--radius-ctl);padding:.6rem .9rem;display:flex;gap:1rem;align-items:center;font-size:.85rem;z-index:1080;
+  transition:transform .25s ease,opacity .25s ease,visibility .25s;box-shadow:var(--shadow-md, 0 4px 16px rgba(0,0,0,.2));
+  opacity:0;visibility:hidden;pointer-events:none}
+#deshacer.on{transform:translateX(-50%) translateY(0);opacity:1;visibility:visible;pointer-events:auto}
+@media (max-width:600px){.in-prods{grid-template-columns:1fr 1fr}.in-prod img,.in-prod .sinimg{height:90px}.in-prod .met{font-size:.95rem}}
+#deshacer button{background:none;border:0;color:var(--brand);font-weight:800;text-transform:uppercase;font-size:.8rem}
+</style>
+
+<div class="page-header">
+  <div>
+    <h1><i class="bi bi-house me-2 text-primary"></i>Inicio</h1>
+    <div class="sub">Las fechas que se vienen, cómo venís vendiendo, qué productos tiran y qué clientes esperan respuesta.</div>
+  </div>
+  <div class="in-ctl">
+    {% if cuentas|length > 1 %}
+    <select id="f-cuenta" class="form-select form-select-sm" onchange="CUENTA=this.value;cargarTodo()">
+      <option value="">Todas las cuentas</option>
+      {% for c in cuentas %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <a class="btn btn-sm btn-outline-secondary" href="/hoy"><i class="bi bi-lightning-charge me-1"></i>Hoy</a>
+  </div>
+</div>
+
+<!-- 1. Fechas -->
+<div id="fechas" class="in-fechas"><div class="esq" style="height:92px;flex:1"></div></div>
+<div id="ideas"></div>
+
+<!-- 2. Métricas -->
+<div class="in-sec">
+  <h2><i class="bi bi-graph-up"></i>Métricas</h2>
+  <div class="in-ctl">
+    <span id="rango" class="in-aviso" style="margin:0"></span>
+    <div class="in-seg" role="group" aria-label="Período">
+      <button data-d="30" class="on" onclick="setDias(30)">30 días</button>
+      <button data-d="60" onclick="setDias(60)">60 días</button>
+      <button data-d="90" onclick="setDias(90)">90 días</button>
+    </div>
+  </div>
+</div>
+<div id="kpis" class="in-kpis">{% for i in range(5) %}<div class="esq" style="height:92px"></div>{% endfor %}</div>
+<div class="in-graf">
+  <div class="cab"><span id="graf-tit">Evolución diaria</span><span class="in-aviso" style="margin:0">Tocá una tarjeta para cambiar la métrica</span></div>
+  <div class="lienzo"><canvas id="graf"></canvas></div>
+</div>
+<div id="met-aviso" class="in-aviso"></div>
+
+<!-- 3. Mejores productos -->
+<div class="in-sec">
+  <h2><i class="bi bi-trophy"></i>Mejores productos</h2>
+  <div class="in-ctl">
+    <label for="f-crit" class="in-aviso" style="margin:0">Ordenar por</label>
+    <select id="f-crit" class="form-select form-select-sm" onchange="CRIT=this.value;cargarProductos()">
+      <option value="ingresos">Ingresos</option>
+      <option value="unidades">Unidades vendidas</option>
+      <option value="margen">Margen (ganancia)</option>
+    </select>
+  </div>
+</div>
+<div id="prods" class="in-prods">{% for i in range(5) %}<div class="esq" style="height:230px"></div>{% endfor %}</div>
+
+<!-- 4. Pendientes -->
+<div class="in-sec">
+  <h2><i class="bi bi-chat-left-dots"></i>Preguntas y reclamos <span id="cnt" class="cnt">…</span></h2>
+  <div class="in-ctl"><button class="btn btn-sm btn-outline-secondary" onclick="cargarPendientes()"><i class="bi bi-arrow-clockwise me-1"></i>Recargar</button></div>
+</div>
+<div id="pend"><div class="esq" style="height:70px;margin-bottom:.5rem"></div><div class="esq" style="height:70px"></div></div>
+<div id="pend-aviso" class="in-aviso"></div>
+
+<!-- Detalle del producto -->
+<div class="offcanvas offcanvas-end" tabindex="-1" id="detalle" aria-labelledby="dt-tit">
+  <div class="offcanvas-header">
+    <h5 class="offcanvas-title" id="dt-tit" style="font-size:1rem;font-weight:700">Producto</h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+  <div class="offcanvas-body" id="dt-body"></div>
+</div>
+
+<div id="deshacer" role="status" aria-live="polite"><span id="deshacer-txt">Marcado como resuelto</span><button onclick="deshacer()">Deshacer</button></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const CUENTAS = {{ cuentas|tojson }};
+let CUENTA = '', DIAS = 30, CRIT = 'ingresos', METRICA = 'ingresos';
+let MET = null, GRAF = null, DT_GRAF = null, PEND = [], FECHAS = [], DESHACER = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const enc = encodeURIComponent;
+const money = n => n == null ? '—' : '$' + Math.round(n).toLocaleString('es-AR');
+const num = n => n == null ? '—' : Math.round(n).toLocaleString('es-AR');
+const pct = (n, d = 2) => n == null ? '—' : n.toLocaleString('es-AR', {minimumFractionDigits: d, maximumFractionDigits: d}) + ' %';
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const qs = extra => new URLSearchParams({dias: DIAS, ...(CUENTA ? {alias: CUENTA} : {}), ...(extra || {})}).toString();
+
+async function get(url) {
+  try { const r = await fetch(url); const j = await r.json(); return r.ok || j.ok !== undefined ? j : {ok: false, error: 'HTTP ' + r.status}; }
+  catch (e) { return {ok: false, error: 'Sin conexión con el servidor'}; }
+}
+async function post(url, body) {
+  try {
+    const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
+    return await r.json();
+  } catch (e) { return {ok: false, error: 'Sin conexión con el servidor'}; }
+}
+const errorHtml = (txt, fn) => `<div class="in-error">${esc(txt)} <button class="btn btn-sm btn-link p-0 ms-2" onclick="${fn}()">Reintentar</button></div>`;
+
+// ── 1. Fechas ─────────────────────────────────────────────────────
+async function cargarFechas() {
+  const j = await get('/inicio/api/fechas');
+  if (!j.ok) { $('fechas').innerHTML = errorHtml(j.error || 'No se pudieron calcular las fechas', 'cargarFechas'); return; }
+  FECHAS = j.fechas;
+  const fmt = iso => new Date(iso + 'T12:00:00').toLocaleDateString('es-AR', {weekday: 'short', day: 'numeric', month: 'short'});
+  $('fechas').innerHTML = FECHAS.map((f, i) => `
+    <button class="in-fecha ${f.urgente ? 'urg' : ''}" id="fe-${i}" onclick="verIdeas(${i})" aria-expanded="false">
+      <div class="nom">${f.icono} ${esc(f.nombre)}</div>
+      <div class="dia">${fmt(f.fecha)}</div>
+      <div class="falta">${f.dias === 0 ? '¡Es hoy!' : f.dias === 1 ? 'Falta 1 día' : `Faltan ${f.dias} días`}</div>
+      ${f.urgente ? '<span class="prep">Preparar estrategia ahora</span>' : ''}
+    </button>`).join('');
+}
+function verIdeas(i) {
+  const abierta = $('fe-' + i).classList.contains('on');
+  document.querySelectorAll('.in-fecha').forEach(b => { b.classList.remove('on'); b.setAttribute('aria-expanded', 'false'); });
+  if (abierta) { $('ideas').innerHTML = ''; return; }
+  const f = FECHAS[i];
+  $('fe-' + i).classList.add('on'); $('fe-' + i).setAttribute('aria-expanded', 'true');
+  $('ideas').innerHTML = `<div class="in-ideas"><b>${f.icono} Ideas para ${esc(f.nombre)}</b>
+    <div class="in-aviso" style="margin-top:.15rem">${esc(f.consejo)}</div>
+    <ol>${f.ideas.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>`;
+}
+
+// ── 2. Métricas ───────────────────────────────────────────────────
+const KPIS = [
+  {k: 'unidades', l: 'Ventas (unidades)', f: num},
+  {k: 'ingresos', l: 'Ingresos', f: money},
+  {k: 'pedidos', l: 'Pedidos', f: num},
+  {k: 'ticket', l: 'Ticket promedio', f: money},
+  {k: 'conversion', l: 'Conversión', f: v => pct(v)},
+];
+function setDias(d) {
+  DIAS = d;
+  document.querySelectorAll('.in-seg button').forEach(b => b.classList.toggle('on', +b.dataset.d === d));
+  cargarMetricas(); cargarProductos();
+}
+async function cargarMetricas() {
+  const pedido = qs();
+  $('kpis').style.opacity = MET ? .5 : 1;
+  const j = await get('/inicio/api/metricas?' + pedido);
+  if (pedido !== qs()) return;   // el usuario ya cambió de período: llegó tarde
+  $('kpis').style.opacity = 1;
+  if (!j.ok) { $('kpis').innerHTML = errorHtml(j.error || 'No se pudieron leer las métricas', 'cargarMetricas'); return; }
+  MET = j;
+  const f = iso => new Date(iso + 'T12:00:00').toLocaleDateString('es-AR', {day: 'numeric', month: 'short'});
+  $('rango').textContent = `${f(j.desde)} – ${f(j.hasta)}`;
+  $('kpis').innerHTML = KPIS.map(x => {
+    const m = j.kpis[x.k], c = m.cambio;
+    const cl = c == null ? 'flat' : c > 0.5 ? 'up' : c < -0.5 ? 'down' : 'flat';
+    const ic = cl === 'up' ? 'bi-arrow-up-right' : cl === 'down' ? 'bi-arrow-down-right' : 'bi-dash';
+    const txt = c == null ? (x.k === 'conversion' && j.sin_visitas ? 'sin datos de visitas' : 'sin período anterior para comparar')
+      : `<i class="bi ${ic}"></i> ${pct(Math.abs(c), 1).replace(' %', '%')} vs ${DIAS} días anteriores`;
+    return `<div class="in-kpi ${METRICA === x.k ? 'on' : ''}" role="button" tabindex="0" onclick="setMetrica('${x.k}')"
+      onkeydown="if(event.key==='Enter')setMetrica('${x.k}')" title="Período anterior: ${esc(x.f(m.anterior))}">
+      <div class="l">${x.l}</div><div class="n">${x.f(m.valor)}</div><div class="c ${cl}">${txt}</div></div>`;
+  }).join('');
+  const avisos = [];
+  if (!j.hay_anterior) avisos.push(`No hay ventas guardadas del período anterior (${f(j.desde_ant)} – ${f(j.hasta_ant)}): el % de cambio no se puede calcular.`);
+  if (j.sin_visitas) avisos.push('MercadoLibre no devolvió las visitas: la conversión queda sin dato.');
+  avisos.push('Ventas del libro de Contabilidad (sin canceladas). Conversión = pedidos / visitas.');
+  $('met-aviso').textContent = avisos.join(' ');
+  pintarGrafico();
+}
+function setMetrica(k) {
+  METRICA = k;
+  document.querySelectorAll('.in-kpi').forEach((el, i) => el.classList.toggle('on', KPIS[i].k === k));
+  pintarGrafico();
+}
+function pintarGrafico() {
+  if (!MET || typeof Chart === 'undefined') return;
+  const x = KPIS.find(k => k.k === METRICA);
+  $('graf-tit').textContent = `${x.l} por día`;
+  const datos = MET.serie.map(d => d[METRICA]);
+  const labels = MET.serie.map(d => new Date(d.fecha + 'T12:00:00').toLocaleDateString('es-AR', {day: 'numeric', month: 'short'}));
+  const color = css('--color-info-500') || '#3b82f6', txt = css('--app-text-2') || '#666', grid = css('--app-border') || '#ddd';
+  if (GRAF) GRAF.destroy();
+  GRAF = new Chart($('graf'), {
+    type: 'line',
+    data: {labels, datasets: [{data: datos, borderColor: color, backgroundColor: color + '22', fill: true, tension: .3,
+      pointRadius: DIAS > 30 ? 0 : 2, pointHoverRadius: 4, borderWidth: 2, spanGaps: true}]},
+    options: {responsive: true, maintainAspectRatio: false, interaction: {mode: 'index', intersect: false},
+      plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => x.f(c.parsed.y)}}},
+      scales: {x: {ticks: {color: txt, maxTicksLimit: 8, maxRotation: 0}, grid: {display: false}},
+               y: {beginAtZero: true, ticks: {color: txt, callback: v => METRICA === 'conversion' ? v + '%' : (METRICA === 'ingresos' || METRICA === 'ticket') ? '$' + (v >= 1e6 ? (v / 1e6).toLocaleString('es-AR') + 'M' : v >= 1e3 ? Math.round(v / 1e3) + 'K' : v) : v},
+                   grid: {color: grid}}}}
+  });
+}
+
+// ── 3. Mejores productos ──────────────────────────────────────────
+const metProd = p => CRIT === 'unidades' ? `${num(p.unidades)} u.` : CRIT === 'margen' ? money(p.ganancia) : money(p.ingresos);
+const subProd = p => CRIT === 'unidades' ? `${money(p.ingresos)} en ventas` : CRIT === 'margen' ? `${p.margen_pct == null ? '' : Math.round(p.margen_pct) + ' % de margen · '}${money(p.ingresos)}` : `${num(p.unidades)} unidades`;
+async function cargarProductos() {
+  const pedido = qs({criterio: CRIT});
+  const j = await get('/inicio/api/productos?' + pedido);
+  if (pedido !== qs({criterio: CRIT})) return;
+  if (!j.ok) { $('prods').innerHTML = errorHtml(j.error || 'No se pudieron leer los productos', 'cargarProductos'); return; }
+  if (!j.productos.length) {
+    $('prods').innerHTML = `<div class="in-vacio" style="grid-column:1/-1">${CRIT === 'margen'
+      ? 'Ningún producto con ventas tiene costo cargado en el período: sin costo no se puede calcular el margen. <a href="/contabilidad/costos">Cargar costos</a>'
+      : 'No hubo ventas en el período.'}</div>`;
+    return;
+  }
+  $('prods').innerHTML = j.productos.map(p => `
+    <button class="in-prod" onclick="verProducto('${esc(p.alias)}','${esc(p.item_id)}')">
+      <span class="pos">${p.posicion}</span>
+      ${p.imagen ? `<img src="${esc(p.imagen)}" alt="" loading="lazy">` : '<div class="sinimg"><i class="bi bi-image"></i></div>'}
+      <div class="tit">${esc(p.titulo || p.item_id)}</div>
+      <div><div class="met">${metProd(p)}</div><div class="sub">${subProd(p)}${CUENTAS.length > 1 && !CUENTA ? ' · ' + esc(p.alias) : ''}</div></div>
+    </button>`).join('');
+}
+async function verProducto(alias, item) {
+  const oc = bootstrap.Offcanvas.getOrCreateInstance($('detalle'));
+  $('dt-tit').textContent = 'Cargando…';
+  $('dt-body').innerHTML = '<div class="esq" style="height:60px;margin-bottom:1rem"></div><div class="esq" style="height:150px"></div>';
+  oc.show();
+  const j = await get('/inicio/api/producto?' + qs({alias, item_id: item, vista: CUENTA}));
+  if (!j.ok) { $('dt-tit').textContent = 'Producto'; $('dt-body').innerHTML = `<div class="in-error">${esc(j.error)}</div>`; return; }
+  const p = j.producto;
+  const tend = (v, base) => v == null ? `<span class="flat">${base ? 'sin dato anterior' : 'no vendía en el período anterior'}</span>`
+    : `<span class="${v >= 0 ? 'up' : 'down'}"><i class="bi ${v >= 0 ? 'bi-arrow-up-right' : 'bi-arrow-down-right'}"></i> ${pct(Math.abs(v), 0)}</span> vs período anterior`;
+  const vsProm = p.vs_promedio == null ? '—' : p.vs_promedio.toLocaleString('es-AR', {maximumFractionDigits: 1}) + '×';
+  const rev = p['reseñas'];
+  $('dt-tit').textContent = p.titulo || p.item_id;
+  $('dt-body').innerHTML = `
+    <div class="dt-res">${esc(p.resumen)}</div>
+    <div class="dt-grid">
+      <div class="dt-box"><div class="l">Ingresos (${DIAS} días)</div><div class="n">${money(p.ingresos)}</div><div class="s">${tend(p.tendencia_ingresos, p.ingresos_ant)}</div></div>
+      <div class="dt-box"><div class="l">Unidades</div><div class="n">${num(p.unidades)}</div><div class="s">${tend(p.tendencia_unidades, p.unidades_ant)}</div></div>
+      <div class="dt-box"><div class="l">Contra el promedio del catálogo</div><div class="n">${vsProm}</div>
+        <div class="s flat">promedio ${money(p.promedio_ingresos)} entre ${p.productos_con_ventas} productos con ventas</div></div>
+      <div class="dt-box"><div class="l">Conversión</div><div class="n">${p.conversion == null ? '—' : pct(p.conversion)}</div>
+        <div class="s">${p.conversion == null ? '<span class="flat">ML no devolvió las visitas</span>' : `${num(p.visitas)} visitas · ` + (p.conversion_cambio == null ? '<span class="flat">sin dato anterior</span>' : `<span class="${p.conversion_cambio >= 0 ? 'up' : 'down'}">${p.conversion_cambio >= 0 ? 'subió' : 'bajó'} ${pct(Math.abs(p.conversion_cambio), 0)}</span>`)}</div></div>
+      <div class="dt-box"><div class="l">Margen</div><div class="n">${p.sin_costo || p.margen_pct == null ? '—' : Math.round(p.margen_pct) + ' %'}</div>
+        <div class="s flat">${p.sin_costo ? 'sin costo cargado' : 'ganancia ' + money(p.ganancia)}</div></div>
+      <div class="dt-box"><div class="l">Opiniones</div><div class="n">${rev ? '★ ' + rev.promedio.toLocaleString('es-AR', {maximumFractionDigits: 1}) : '—'}</div>
+        <div class="s flat">${rev ? rev.cantidad + ' opiniones' : 'todavía sin opiniones'}</div></div>
+    </div>
+    <div class="in-aviso" style="margin:0 0 .3rem">Ingresos por día</div>
+    <div class="dt-lienzo"><canvas id="dt-graf"></canvas></div>
+    <a class="btn btn-sm btn-primary" href="/publicacion/${enc(p.alias)}/${enc(p.item_id)}">Ver ficha completa</a>`;
+  if (DT_GRAF) DT_GRAF.destroy();
+  const color = css('--color-info-500') || '#3b82f6';
+  DT_GRAF = new Chart($('dt-graf'), {type: 'line',
+    data: {labels: p.serie.map(d => d.fecha.slice(8) + '/' + d.fecha.slice(5, 7)), datasets: [{data: p.serie.map(d => d.ingresos),
+      borderColor: color, backgroundColor: color + '22', fill: true, tension: .3, pointRadius: 0, borderWidth: 2}]},
+    options: {responsive: true, maintainAspectRatio: false, plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => money(c.parsed.y)}}},
+      scales: {x: {ticks: {maxTicksLimit: 6, maxRotation: 0, color: css('--app-text-2')}, grid: {display: false}},
+               y: {beginAtZero: true, ticks: {display: false}, grid: {color: css('--app-border')}}}}});
+}
+
+// ── 4. Preguntas y reclamos ───────────────────────────────────────
+const espera = h => h == null ? '' : h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} días`;
+const URG_TXT = {rojo: 'Urgente', amarillo: 'Más de 12 h', verde: 'Reciente'};
+const corto = (s, n = 160) => s.length > n ? s.slice(0, n - 1) + '…' : s;
+async function cargarPendientes() {
+  $('cnt').textContent = '…';
+  const j = await get('/inicio/api/pendientes?' + qs());
+  if (!j.ok) { $('cnt').textContent = '?'; $('pend').innerHTML = errorHtml(j.error || 'No se pudieron leer', 'cargarPendientes'); return; }
+  PEND = j.pendientes;
+  $('pend-aviso').textContent = (j.errores || []).length ? 'No se pudo leer: ' + j.errores.join('; ') : '';
+  pintarPendientes();
+}
+function pintarPendientes() {
+  $('cnt').textContent = PEND.length;
+  if (!PEND.length) { $('pend').innerHTML = '<div class="in-vacio">No hay preguntas ni reclamos pendientes 🎉</div>'; return; }
+  $('pend').innerHTML = PEND.map(x => `
+    <div class="in-pend" id="pd-${esc(x.key)}">
+      <span class="dot ${x.urgencia}" title="${URG_TXT[x.urgencia]}"></span>
+      <div class="cuerpo">
+        <div class="cab"><span class="tipo ${x.tipo}">${x.tipo}</span><span class="cli">${esc(x.cliente)}</span>
+          ${CUENTAS.length > 1 && !CUENTA ? `<span class="flat">${esc(x.alias)}</span>` : ''}</div>
+        <div class="txt">${x.tipo === 'pregunta' ? '“' + esc(corto(x.texto)) + '”' : esc(corto(x.texto))}</div>
+        ${x.producto ? `<div class="prod"><i class="bi bi-box me-1"></i>${x.item_id ? `<a class="link-ficha" href="/publicacion/${enc(x.alias)}/${esc(x.item_id)}">${esc(x.producto)}</a>` : esc(x.producto)}</div>` : ''}
+      </div>
+      <div class="lado">
+        <span class="espera ${x.urgencia}">Esperando ${espera(x.horas)}</span>
+        <div class="acc">
+          <a class="btn btn-sm btn-primary" href="${esc(x.url)}">${esc(x.cta)}</a>
+          <button class="btn btn-sm btn-outline-secondary" onclick="resolver('${esc(x.key)}')"><i class="bi bi-check2 me-1"></i>Marcar como resuelto</button>
+        </div>
+      </div>
+    </div>`).join('');
+}
+async function resolver(key) {
+  const i = PEND.findIndex(x => x.key === key);
+  if (i < 0) return;
+  const x = PEND[i];
+  const el = $('pd-' + key);
+  el.querySelectorAll('button').forEach(b => b.disabled = true);
+  const j = await post('/inicio/api/resolver', {tipo: x.tipo, alias: x.alias, id: x.id, cliente: x.cliente, texto: x.texto, producto: x.producto});
+  if (!j.ok) { el.querySelectorAll('button').forEach(b => b.disabled = false); alert('No se pudo archivar: ' + (j.error || 'error')); return; }
+  el.classList.add('saliendo');
+  setTimeout(() => { PEND = PEND.filter(y => y.key !== key); pintarPendientes(); }, 350);
+  $('cnt').textContent = PEND.length - 1;
+  clearTimeout(DESHACER?.timer);
+  DESHACER = {fila: x, pos: i, timer: setTimeout(() => { $('deshacer').classList.remove('on'); DESHACER = null; }, 5000)};
+  $('deshacer-txt').textContent = `${x.tipo === 'pregunta' ? 'Pregunta' : 'Reclamo'} de ${x.cliente} archivado`;
+  $('deshacer').classList.add('on');
+}
+async function deshacer() {
+  if (!DESHACER) return;
+  const {fila, pos, timer} = DESHACER;
+  clearTimeout(timer); DESHACER = null; $('deshacer').classList.remove('on');
+  const j = await post('/inicio/api/deshacer', {key: fila.key});
+  if (!j.ok) { alert('No se pudo deshacer'); return; }
+  PEND = PEND.filter(y => y.key !== fila.key);
+  PEND.splice(Math.min(pos, PEND.length), 0, fila);
+  pintarPendientes();
+}
+
+// ── Carga ─────────────────────────────────────────────────────────
+function cargarTodo() { cargarMetricas(); cargarProductos(); cargarPendientes(); }
+cargarFechas();
+cargarTodo();
+// Las ventas de hoy: el libro se carga a las 05:30; acá se trae lo de hoy y se repinta.
+post('/inicio/api/refrescar').then(j => { if (j.ok && (j.actualizadas || []).length) { cargarMetricas(); cargarProductos(); } });
+</script>
+{% endblock %}

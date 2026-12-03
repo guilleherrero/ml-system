@@ -1755,7 +1755,7 @@ def ml_search_web(query: str, limit: int = 20) -> list[dict]:
 
 # ── Dashboard ─────────────────────────────────────────────────────────────────
 
-@app.route('/')
+@app.route('/hoy')
 def hoy():
     """Hoy: una sola lista de lo que hay que resolver, de todas las cuentas.
     Junta Panel general, Inicio, Alertas, la bandeja de Cerebro y el
@@ -20781,6 +20781,12 @@ try:
     app.register_blueprint(_bp_rentabilidad_real)
 except Exception as _e:
     print(f'[rentabilidad_real] ERROR registrando las rutas: {_e}')
+
+try:
+    from web.inicio_routes import bp as _bp_inicio_portada
+    app.register_blueprint(_bp_inicio_portada)
+except Exception as _e:
+    print(f'[inicio] ERROR registrando las rutas: {_e}')
 
 try:
     from web.calculadora_routes import bp as _bp_calculadora

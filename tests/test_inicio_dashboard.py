@@ -1,0 +1,166 @@
+"""Inicio (portada): fechas comerciales, métricas 30/60/90 contra el período
+anterior, ranking de productos con el porqué y la lista de pendientes."""
+import os
+import sys
+import tempfile
+from datetime import date, datetime, timezone
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from modules import inicio_dashboard as ini  # noqa: E402
+from modules.calendario_comercial import _build_calendario, proximas_fechas  # noqa: E402
+
+
+# ── Fechas ───────────────────────────────────────────────────────────────────
+
+def test_fechas_ordenadas_desde_hoy_y_sin_las_pasadas():
+    evs = proximas_fechas(date(2026, 12, 3), 5)
+    assert [e['nombre'] for e in evs] == ['Navidad', 'Año Nuevo', 'Reyes Magos', 'San Valentín', 'Día de la Mujer']
+    assert evs[0]['dias'] == 21
+    assert all(e['dias'] >= 0 for e in evs)
+    assert [e['dias'] for e in evs] == sorted(e['dias'] for e in evs)
+
+
+def test_el_dia_de_la_fecha_sigue_apareciendo_y_al_dia_siguiente_no():
+    assert proximas_fechas(date(2026, 12, 24), 1)[0]['dias'] == 0
+    assert proximas_fechas(date(2026, 12, 25), 1)[0]['nombre'] == 'Año Nuevo'
+
+
+def test_fechas_argentinas_reales():
+    def fecha(y, n):
+        return next(e['fecha'] for e in _build_calendario(y) if e['nombre'] == n)
+    assert fecha(2024, 'Cyber Monday') == date(2024, 11, 4)
+    assert fecha(2025, 'Cyber Monday') == date(2025, 11, 3)
+    assert fecha(2025, 'Hot Sale') == date(2025, 5, 12)
+    assert fecha(2025, 'Black Friday') == date(2025, 11, 28)
+
+
+def test_cada_fecha_tiene_2_o_3_ideas():
+    for e in _build_calendario(2027):
+        assert 2 <= len(e['ideas']) <= 3, e['nombre']
+
+
+# ── Métricas ─────────────────────────────────────────────────────────────────
+
+def _v(fecha, monto, orden, item='MLA1', cant=1, alias='Novara'):
+    return {'fecha': fecha, 'alias': alias, 'item_id': item, 'order_id': orden,
+            'monto': monto, 'cantidad': cant, 'titulo': 'Faja ' + item}
+
+
+def test_periodo_30_dias_va_del_mismo_dia_del_mes_pasado_a_hoy():
+    p = ini.periodo(30, date(2026, 12, 3))
+    assert p['desde'] == date(2026, 11, 3) and p['hasta'] == date(2026, 12, 3)
+    assert p['hasta_ant'] == date(2026, 11, 2)
+    assert (p['hasta_ant'] - p['desde_ant']) == (p['hasta'] - p['desde'])
+
+
+def test_kpis_y_cambio_contra_el_anterior():
+    per = ini.periodo(30, date(2026, 12, 3))
+    act = [_v('2026-11-10', 1000, 'o1', cant=2), _v('2026-11-10', 500, 'o1', item='MLA2'), _v('2026-12-01', 1500, 'o2')]
+    ant = [_v('2026-10-10', 1000, 'o0')]
+    vis = {'2026-11-10': 50, '2026-12-01': 50, '2026-10-10': 100}
+    m = ini.metricas(act, ant, per, vis, vis)
+    k = m['kpis']
+    assert k['ingresos']['valor'] == 3000 and k['ingresos']['cambio'] == 200
+    assert k['pedidos']['valor'] == 2          # o1 tiene dos líneas, es un pedido
+    assert k['unidades']['valor'] == 4
+    assert k['ticket']['valor'] == 1500
+    assert k['conversion']['valor'] == 2.0     # 2 pedidos / 100 visitas
+    assert k['conversion']['cambio'] == 100    # 1 % → 2 %
+    assert len(m['serie']) == 31 and m['serie'][7]['ingresos'] == 1500
+
+
+def test_sin_visitas_la_conversion_queda_vacia_y_sin_anterior_no_hay_cambio():
+    per = ini.periodo(30, date(2026, 12, 3))
+    m = ini.metricas([_v('2026-11-10', 1000, 'o1')], [], per, None, None)
+    assert m['kpis']['conversion']['valor'] is None
+    assert m['kpis']['ingresos']['cambio'] is None
+    assert m['hay_anterior'] is False
+
+
+# ── Productos ────────────────────────────────────────────────────────────────
+
+VENTAS = ([_v('2026-11-10', 10000, f'a{i}', 'MLA1') for i in range(6)]
+          + [_v('2026-11-11', 3000, f'b{i}', 'MLA2', cant=3) for i in range(5)]
+          + [_v('2026-11-12', 2000, 'c0', 'MLA3')])
+
+
+def test_ranking_por_ingresos_y_por_unidades():
+    prods = ini.agrupar_productos(VENTAS)
+    assert [p['item_id'] for p in ini.ranking(prods, 'ingresos')] == ['MLA1', 'MLA2', 'MLA3']
+    por_u = ini.ranking(prods, 'unidades')
+    assert por_u[0]['item_id'] == 'MLA2' and por_u[0]['unidades'] == 15 and por_u[0]['posicion'] == 1
+
+
+def test_ranking_por_margen_deja_afuera_lo_sin_costo():
+    prods = ini.agrupar_productos(VENTAS)
+    mg = {'MLA1': {'ganancia': 5000, 'margen': 8.3, 'sin_costo': False},
+          'MLA2': {'ganancia': 9000, 'margen': 60, 'sin_costo': True},
+          'MLA3': {'ganancia': 800, 'margen': 40, 'sin_costo': False}}
+    assert [p['item_id'] for p in ini.ranking(prods, 'margen', mg)] == ['MLA1', 'MLA3']
+
+
+def test_detalle_explica_por_que_esta_en_el_top():
+    per = ini.periodo(30, date(2026, 12, 3))
+    prods = ini.agrupar_productos(VENTAS)
+    ant = ini.agrupar_productos([_v('2026-10-10', 30000, 'z', 'MLA1')])
+    d = ini.detalle_producto('Novara', 'MLA1', prods, ant, per,
+                             {'MLA1': {'ganancia': 18000, 'margen': 30, 'sin_costo': False}},
+                             visitas=100, visitas_ant=100)
+    assert round(d['vs_promedio'], 2) == round(60000 / (77000 / 3), 2)
+    assert d['tendencia_ingresos'] == 100
+    assert d['conversion'] == 6.0 and d['conversion_cambio'] == 500
+    assert d['resumen'] == ('Vende 2,3 veces más que el promedio del catálogo, sus ventas subieron '
+                            'un 100 % contra el período anterior, su conversión subió un 500 % y deja 30 % de margen.')
+    assert len(d['serie']) == 31
+
+
+def test_detalle_de_producto_nuevo_sin_datos_extra():
+    per = ini.periodo(30, date(2026, 12, 3))
+    d = ini.detalle_producto('Novara', 'MLA3', ini.agrupar_productos(VENTAS), {}, per)
+    assert d['nuevo'] and d['conversion'] is None and d['sin_costo']
+    assert 'no había vendido en el período anterior' in d['resumen']
+    assert ini.detalle_producto('Novara', 'MLA9', ini.agrupar_productos(VENTAS), {}, per) is None
+
+
+# ── Pendientes ───────────────────────────────────────────────────────────────
+
+AHORA = datetime(2026, 12, 3, 15, 0, tzinfo=timezone.utc)
+
+
+def test_urgencia_por_colores():
+    assert ini.urgencia('reclamo', 1) == 'rojo'
+    assert ini.urgencia('pregunta', 25) == 'rojo'
+    assert ini.urgencia('pregunta', 13) == 'amarillo'
+    assert ini.urgencia('pregunta', 2) == 'verde'
+
+
+def test_pendientes_ordenados_y_sin_archivados():
+    preguntas = [{'id': '1', 'texto': '¿Hay talle M?', 'horas_esperando': 2, 'comprador_id': 7, 'producto': 'Faja'},
+                 {'id': '2', 'texto': '¿Envío?', 'horas_esperando': 30},
+                 {'id': '3', 'texto': '¿Color?', 'horas_esperando': 14},
+                 {'id': '4', 'texto': 'archivada', 'horas_esperando': 40}]
+    reclamos = [{'id': '9', 'me_toca': True, 'creado': '2026-12-03T13:00:00Z', 'comprador': 'JUAN',
+                 'motivo': 'No llegó', 'descripcion': 'Pasaron 10 días'},
+                {'id': '8', 'me_toca': False, 'creado': '2026-12-01T13:00:00Z'}]
+    filas = ini.armar_pendientes('Novara', preguntas, reclamos,
+                                 {ini.clave('pregunta', 'Novara', '4'): {}}, {7: 'MARIA'}, AHORA)
+    orden = ini.ordenar_pendientes(filas)
+    assert [(x['tipo'], x['id']) for x in orden] == [
+        ('pregunta', '2'), ('reclamo', '9'), ('pregunta', '3'), ('pregunta', '1')]
+    assert [x['urgencia'] for x in orden] == ['rojo', 'rojo', 'amarillo', 'verde']
+    assert orden[3]['cliente'] == 'MARIA' and orden[1]['texto'] == 'No llegó — Pasaron 10 días'
+    assert orden[1]['horas'] == 2.0
+
+
+def test_archivar_y_deshacer(monkeypatch):
+    tmp = tempfile.mkdtemp()
+    monkeypatch.setattr(ini, 'RESUELTOS_PATH', os.path.join(tmp, 'resueltos.json'))
+    monkeypatch.setattr(ini, 'db_load', lambda p: __import__('json').load(open(p)) if os.path.exists(p) else None)
+    monkeypatch.setattr(ini, 'db_save', lambda p, d: __import__('json').dump(d, open(p, 'w')))
+    k = ini.clave('reclamo', 'Novara', '9')
+    ini.archivar({'key': k, 'tipo': 'reclamo', 'alias': 'Novara', 'id': '9', 'cliente': 'JUAN'})
+    assert ini.archivados()[k]['cliente'] == 'JUAN' and ini.archivados()[k]['resuelto']
+    assert ini.desarchivar(k) is True
+    assert k not in ini.archivados()
+    assert ini.desarchivar(k) is False
