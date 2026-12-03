@@ -62,22 +62,47 @@ def _ruta(alias: str, dias: int) -> str:
 
 # ── Lectura de Mercado Libre ─────────────────────────────────────────────────
 
+def _ids_scan(client, uid, estado) -> list[str]:
+    ids, scroll = [], None
+    for _ in range(100):                         # techo: 10.000 por estado
+        p = {'search_type': 'scan', 'limit': 100, 'status': estado}
+        if scroll:
+            p['scroll_id'] = scroll
+        body = client._get(f'/users/{uid}/items/search', p) or {}
+        res = body.get('results') or []
+        ids.extend(res)
+        scroll = body.get('scroll_id')
+        if not scroll or not res:
+            break
+        time.sleep(_PAUSA)
+    return ids
+
+
+def _ids_offset(client, uid, estado) -> list[str]:
+    """La paginación común (la que usan las otras pantallas); ML la corta en 1000."""
+    ids, offset = [], 0
+    while offset < 1000:
+        body = client._get(f'/users/{uid}/items/search',
+                           {'status': estado, 'limit': 50, 'offset': offset}) or {}
+        res = body.get('results') or []
+        ids.extend(res)
+        offset += len(res)
+        if not res or offset >= ((body.get('paging') or {}).get('total') or 0):
+            break
+        time.sleep(_PAUSA)
+    return ids
+
+
 def ids_publicaciones(client, uid) -> list[str]:
-    """Activas y pausadas, con scan (sin el tope de 1000 del offset)."""
+    """Activas y pausadas. Primero con scan (sin el tope de 1000); si ML no lo
+    permite para esta cuenta, con la paginación común."""
     ids: list[str] = []
     for estado in ('active', 'paused'):
-        scroll = None
-        for _ in range(100):                     # techo: 10.000 por estado
-            p = {'search_type': 'scan', 'limit': 100, 'status': estado}
-            if scroll:
-                p['scroll_id'] = scroll
-            body = client._get(f'/users/{uid}/items/search', p) or {}
-            res = body.get('results') or []
-            ids.extend(res)
-            scroll = body.get('scroll_id')
-            if not scroll or not res:
-                break
-            time.sleep(_PAUSA)
+        try:
+            ids.extend(_ids_scan(client, uid, estado))
+        except MLApiError as e:
+            _logger.warning('[pub_nuevo] scan %s rechazado (%s), uso offset', estado, e.status_code)
+            ids.extend(_ids_offset(client, uid, estado))
     return list(dict.fromkeys(ids))
 
 

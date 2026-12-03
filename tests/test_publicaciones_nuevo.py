@@ -191,3 +191,19 @@ def test_instantanea_usa_cache_y_actualizar_fuerza(monkeypatch):
     assert len(lecturas) == 1
     pn.instantanea(lambda: None, 'X', 30, forzar=True)
     assert len(lecturas) == 2
+
+
+def test_si_scan_esta_prohibido_usa_paginacion_comun():
+    def resp(path, q):
+        if q.get('search_type') == 'scan':
+            return MLApiError('GET x failed: {"message":"forbidden"}', 403)
+        if q['status'] == 'active':
+            return {'results': ['MLA1', 'MLA2'][q['offset']:q['offset'] + 50], 'paging': {'total': 2}}
+        return {'results': [], 'paging': {'total': 0}}
+    assert pn.ids_publicaciones(FakeClient(resp), 1) == ['MLA1', 'MLA2']
+
+
+def test_error_dice_que_consulta_fallo():
+    from web.publicaciones_nuevo_routes import _error
+    m = _error(MLApiError('GET /users/1/items/search failed: {"message":"invalid access token"}', 403))
+    assert 'HTTP 403' in m and '/users/1/items/search' in m and 'invalid access token' in m

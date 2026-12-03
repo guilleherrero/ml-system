@@ -45,10 +45,32 @@ def _datos(alias, dias, forzar=False):
 
 
 def _error(e):
+    """Mensaje para la pantalla con QUÉ consulta falló y qué dijo ML, para
+    poder distinguir un token vencido de un permiso que falta."""
+    import json
+    import logging
     from core.ml_client import MLApiError
-    if isinstance(e, MLApiError) and e.status_code in (401, 403):
-        return 'Mercado Libre rechazó la consulta: reconectá la cuenta.'
-    return 'No se pudieron leer las publicaciones de Mercado Libre.'
+    logging.getLogger(__name__).warning('[pub_nuevo] %r', e)
+    if not isinstance(e, MLApiError):
+        return f'No se pudieron leer las publicaciones de Mercado Libre ({type(e).__name__}).'
+    texto = str(e)
+    if texto.startswith('Token refresh failed'):
+        return ('El permiso de la cuenta con Mercado Libre venció y no se pudo renovar: '
+                'reconectala desde Configuración → Cuentas de Mercado Libre.')
+    consulta, _, cuerpo = texto.partition(' failed: ')
+    try:
+        j = json.loads(cuerpo)
+        detalle = j.get('message') or j.get('error') or cuerpo
+    except ValueError:
+        detalle = cuerpo or texto
+    consulta = consulta.replace('GET ', '').split('?')[0]
+    if e.status_code == 401:
+        pre = 'Mercado Libre no aceptó el permiso de la cuenta: reconectala.'
+    elif e.status_code == 403:
+        pre = 'Mercado Libre negó el acceso.'
+    else:
+        pre = 'Mercado Libre respondió con error.'
+    return f'{pre} (HTTP {e.status_code} en {consulta}: {str(detalle)[:160]})'
 
 
 @bp.route('/publicaciones-nuevo')
