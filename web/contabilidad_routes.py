@@ -624,6 +624,14 @@ def stock_valorizado():
         items += list(it.values())
         if it:
             fechas.append(_snapshot_fecha(al))
+    # El costo vigente de la tabla de costos, no el de la foto del análisis
+    # diario: si se corrige un costo, se ve al instante.
+    try:
+        from modules import costos as _costos
+        vig = _costos.vigentes()
+        items = [{**it, 'costo': vig[it['id']]['costo']} if it.get('id') in vig else it for it in items]
+    except Exception:
+        pass
     return render_template('contabilidad_stock.html', v=cs.valorizar(items),
                            fecha=min((f for f in fechas if f), default=''),
                            cuenta_sel=cuenta or '', **_ctx_base())
