@@ -12,7 +12,7 @@ Rutas del Inicio (Blueprint). La portada `/` es esta pantalla; "Hoy" pasó a
   /inicio/api/deshacer            POST: lo vuelve a la lista
   /inicio/api/refrescar           POST: trae las ventas de hoy al libro
   /inicio/api/dolar               cotizaciones con variación y curva de 30 días
-  /inicio/api/novedades           novedades de ML para vendedores (todas las cuentas)
+  /inicio/api/noticias            noticias para vendedores de ML, filtradas con IA una vez por día
 """
 import re
 from concurrent.futures import ThreadPoolExecutor
@@ -240,16 +240,16 @@ def api_dolar():
         return jsonify({'ok': False, 'error': f'No se pudo leer la cotización del dólar: {str(e)[:150]}'}), 502
 
 
-@bp.route('/inicio/api/novedades')
-def api_novedades():
-    _, _, cuentas = _args()
-    por_cuenta, errores = {}, []
-    for a in cuentas:
-        try:
-            por_cuenta[a] = ini.novedades_cuenta(_client(a), a)
-        except Exception as e:
-            errores.append(f'{a}: {str(e)[:150]}')
-    if errores and not por_cuenta:
-        return jsonify({'ok': False, 'error': 'MercadoLibre no devolvió las novedades: ' + '; '.join(errores)}), 502
-    return jsonify({'ok': True, 'novedades': ini.juntar_novedades(por_cuenta), 'errores': errores,
-                    'varias_cuentas': len(cuentas) > 1})
+@bp.route('/inicio/api/noticias')
+def api_noticias():
+    import sys
+    app_mod = sys.modules.get('app') or sys.modules['web.app']
+
+    def costo(modelo, tin, tout):
+        app_mod._log_token_usage('Noticias para vendedores (Inicio)', modelo, tin, tout)
+    try:
+        res = ini.noticias(on_tokens=costo)
+    except Exception as e:
+        return jsonify({'ok': False, 'error': f'No se pudieron leer las noticias: {str(e)[:200]}'}), 502
+    return jsonify({'ok': True, 'noticias': res.get('items') or [], 'actualizado': res.get('fecha'),
+                    'error': res.get('error')})

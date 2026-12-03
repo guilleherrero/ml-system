@@ -207,23 +207,74 @@ def test_dolar_variacion_contra_el_cierre_anterior_y_curva():
     assert filas[0]['cambio'] is None and filas[0]['curva'] == []        # sin historial igual aparece
 
 
-# ── Novedades de ML ──────────────────────────────────────────────────────────
+# ── Noticias para vendedores ────────────────────────────────────────────────
 
-def test_novedad_se_lee_con_nombres_de_campos_distintos():
-    n = ini.normalizar_novedad({'id': 77, 'label': 'Nuevas comisiones', 'description': '<p>Desde el <b>1/1</b> cambian.</p>',
-                                'from_date': '2026-12-01T00:00:00Z', 'tags': [{'type': 'ALERTS'}],
-                                'actions': [{'text': 'Ver', 'link': 'https://www.mercadolibre.com.ar/x'}]}, 'Novara')
-    assert n == {'id': '77', 'alias': 'Novara', 'titulo': 'Nuevas comisiones', 'texto': 'Desde el 1/1 cambian.',
-                 'categoria': 'Alerta', 'fecha': '2026-12-01', 'link': 'https://www.mercadolibre.com.ar/x'}
-    m = ini.normalizar_novedad({'title': 'Curso gratis', 'tags': ['training'], 'url': 'javascript:alert(1)'}, 'Novara')
-    assert m['categoria'] == 'Capacitación' and m['link'] is None        # links no seguros, afuera
-    assert ini.normalizar_novedad({'id': 1}, 'Novara') is None
+RSS = """<?xml version="1.0"?><rss><channel>
+<item><title>Mercado Libre sube el cargo fijo a vendedores - Clarín</title><link>https://news.google.com/a1</link>
+<pubDate>Tue, 01 Dec 2026 15:00:00 GMT</pubDate><source url="https://clarin.com">Clarín</source></item>
+<item><title>Las acciones de MercadoLibre caen 5% - iProfesional</title><link>https://news.google.com/a2</link>
+<pubDate>Wed, 02 Dec 2026 01:00:00 GMT</pubDate><source url="https://ipro.com">iProfesional</source></item>
+<item><title>Sin link</title><link>javascript:x</link></item>
+</channel></rss>"""
 
 
-def test_novedades_de_varias_cuentas_sin_repetir_y_alertas_primero():
-    a = {'titulo': 'Lanzamos Flex', 'texto': 'x', 'categoria': 'Lanzamiento', 'fecha': '2026-12-02'}
-    b = {'titulo': 'Regularizá tus datos', 'texto': 'y', 'categoria': 'Alerta', 'fecha': '2026-11-20'}
-    c = {'titulo': 'Webinar', 'texto': 'z', 'categoria': 'Capacitación', 'fecha': '2026-12-03'}
-    filas = ini.juntar_novedades({'Novara': [a, b, c], 'Otra': [dict(a)]})
-    assert [f['titulo'] for f in filas] == ['Regularizá tus datos', 'Webinar', 'Lanzamos Flex']
-    assert filas[2]['cuentas'] == ['Novara', 'Otra'] and filas[0]['cuentas'] == ['Novara']
+def test_rss_saca_el_diario_del_titulo_y_fecha_en_hora_argentina():
+    filas = ini.parsear_rss(RSS)
+    assert [f['titulo'] for f in filas] == ['Mercado Libre sube el cargo fijo a vendedores', 'Las acciones de MercadoLibre caen 5%']
+    assert filas[0]['fuente'] == 'Clarín' and filas[0]['fecha'] == '2026-12-01'
+    assert filas[1]['fecha'] == '2026-12-01'                     # 01:00 UTC = 22:00 del día anterior en AR
+    assert filas[0]['id'] == 'mercado libre sube el cargo fijo a vendedores'
+
+
+def test_clasificar_usa_haiku_con_json_y_registra_costo(monkeypatch):
+    import json
+    import types
+    import anthropic
+    pedido = {}
+
+    class FakeMsgs:
+        def create(self, **kw):
+            pedido.update(kw)
+            texto = json.dumps({'relevantes': [{'n': 0, 'tema': 'Comisiones y costos', 'importancia': 'alta',
+                                                'por_que': 'Sube lo que pagás por venta.'}, {'n': 9, 'tema': 'Otro',
+                                                'importancia': 'media', 'por_que': 'x'}]})
+            return types.SimpleNamespace(stop_reason='end_turn', content=[types.SimpleNamespace(type='text', text=texto)],
+                                         usage=types.SimpleNamespace(input_tokens=300, output_tokens=40))
+    monkeypatch.setattr(anthropic, 'Anthropic', lambda: types.SimpleNamespace(messages=FakeMsgs()))
+    costos = []
+    res = ini.clasificar_titulares(ini.parsear_rss(RSS), on_tokens=lambda *a: costos.append(a))
+    assert res == {'mercado libre sube el cargo fijo a vendedores': {
+        'tema': 'Comisiones y costos', 'importancia': 'alta', 'por_que': 'Sube lo que pagás por venta.'}}
+    assert pedido['model'] == 'claude-haiku-5-5' and pedido['output_config']['format']['type'] == 'json_schema'
+    assert '0. Mercado Libre sube el cargo fijo a vendedores (Clarín)' in pedido['messages'][0]['content']
+    assert costos == [('claude-haiku-5-5', 300, 40)]
+
+
+def test_unir_noticias_no_repite_ni_paga_dos_veces_y_borra_lo_viejo():
+    hoy = date(2026, 12, 3)
+    viejo = {'id': 'v', 'titulo': 'Viejo', 'fecha': '2026-10-01', 'tema': 'Envíos'}
+    guardado = {'vistos': {'v': '2026-10-01', 'b': '2026-12-02'},
+                'items': [viejo, {'id': 'b', 'titulo': 'B', 'fecha': '2026-12-02', 'tema': 'Impuestos'}]}
+    tit = [{'id': 'c', 'titulo': 'C', 'fecha': '2026-12-03'}, {'id': 'd', 'titulo': 'D', 'fecha': '2026-12-03'}]
+    res = ini.unir_noticias(guardado, tit, {'c': {'tema': 'Envíos', 'importancia': 'media', 'por_que': 'x'}}, hoy)
+    assert [n['id'] for n in res['items']] == ['c', 'b']           # lo de hace 60 días sale
+    assert set(res['vistos']) == {'b', 'c', 'd'}                   # 'd' no sirvió pero no se vuelve a pagar
+    assert res['fecha'] == '2026-12-03'
+
+
+def test_noticias_una_vez_por_dia_y_si_falla_la_ia_no_reintenta(monkeypatch):
+    guardado = {}
+    monkeypatch.setattr(ini, 'db_load', lambda p: dict(guardado) or None)
+    monkeypatch.setattr(ini, 'db_save', lambda p, d: guardado.update(d))
+    monkeypatch.setattr(ini, 'hoy_ar', lambda: date(2026, 12, 3))
+    monkeypatch.setattr(ini, '_leer_titulares', lambda dias: ini.parsear_rss(RSS))
+    llamadas = []
+
+    def falla(nuevos, on_tokens=None):
+        llamadas.append(len(nuevos))
+        raise RuntimeError('sin crédito')
+    monkeypatch.setattr(ini, 'clasificar_titulares', falla)
+    res = ini.noticias()
+    assert 'sin crédito' in res['error'] and res['fecha'] == '2026-12-03'
+    ini.noticias()
+    assert llamadas == [2]                                         # la segunda visita no paga de nuevo

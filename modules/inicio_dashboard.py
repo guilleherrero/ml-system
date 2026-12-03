@@ -532,85 +532,171 @@ def dolar() -> list[dict]:
     return armar_dolar(act, hists, hoy_ar())
 
 
-# ── Novedades de MercadoLibre para vendedores ────────────────────────────────
-# GET /communications/notices: las comunicaciones vigentes que ML le manda a
-# cada vendedor (alertas, lanzamientos, capacitaciones, publicidad), de la más
-# nueva a la más vieja. Son por usuario: se piden con el token de cada cuenta.
-# El formato se lee con tolerancia (nombres alternativos de campos) porque la
-# doc no se pudo leer entera y un campo de más o de menos no puede romper.
+# ── Noticias para vendedores de MercadoLibre ────────────────────────────────
+# ML no publica sus cambios de políticas en un lugar legible por sistema (la
+# página de novedades pide login y /communications/notices da 403 a la app).
+# Fuente: Google News (RSS, Argentina) con búsquedas de vendedor. Una vez por
+# día Claude Haiku lee los titulares nuevos y deja solo lo que le cambia algo a
+# un vendedor argentino. Lo ya clasificado se guarda: cada titular se paga una
+# sola vez (centavos por mes).
 
-CATEGORIAS = {'alert': 'Alerta', 'alerts': 'Alerta', 'alerta': 'Alerta',
-              'launch': 'Lanzamiento', 'launches': 'Lanzamiento', 'lanzamiento': 'Lanzamiento',
-              'training': 'Capacitación', 'trainings': 'Capacitación', 'events': 'Evento', 'event': 'Evento',
-              'advertising': 'Publicidad', 'ads': 'Publicidad', 'publicidad': 'Publicidad'}
+NOTICIAS_PATH = 'data/inicio_noticias.json'
+NOTICIAS_DIAS = 30
+MODELO_NOTICIAS = 'claude-haiku-5-5'
+GOOGLE_NEWS = 'https://news.google.com/rss/search'
+BUSQUEDAS = [
+    '"Mercado Libre" vendedores',
+    '"Mercado Libre" (comisiones OR tarifas OR "cargo fijo" OR costos OR cargos)',
+    '"Mercado Libre" (políticas OR reglas OR cambios OR requisitos OR anuncia)',
+    '"Mercado Libre" (envíos OR Full OR Flex OR "Mercado Envíos")',
+    '"Mercado Libre" (ARCA OR percepciones OR retenciones OR impuestos OR IVA OR "ingresos brutos")',
+    '("Mercado Ads" OR "Mercado Pago") vendedores',
+]
+TEMAS = ['Comisiones y costos', 'Políticas y reglas', 'Envíos', 'Impuestos', 'Publicidad',
+         'Cobros y Mercado Pago', 'Eventos y campañas', 'Reputación', 'Otro']
 
 
-def _texto_plano(s) -> str:
-    import html as _html
+def _clave_titulo(t: str) -> str:
     import re as _re
-    return _re.sub(r'\s+', ' ', _html.unescape(_re.sub(r'<[^>]+>', ' ', str(s or '')))).strip()
+    import unicodedata
+    t = unicodedata.normalize('NFKD', t.lower()).encode('ascii', 'ignore').decode()
+    return _re.sub(r'[^a-z0-9]+', ' ', t).strip()[:120]
 
 
-def _primero(d: dict, *claves):
-    for k in claves:
-        v = d.get(k)
-        if v not in (None, '', [], {}):
-            return v
-    return None
+def parsear_rss(xml_texto: str) -> list[dict]:
+    """Titulares de un RSS de Google News: {id, titulo, fuente, fecha, link}."""
+    import xml.etree.ElementTree as ET
+    from email.utils import parsedate_to_datetime
+    out = []
+    for it in ET.fromstring(xml_texto).iter('item'):
+        titulo = (it.findtext('title') or '').strip()
+        fuente = (it.findtext('source') or '').strip()
+        if fuente and titulo.endswith(' - ' + fuente):
+            titulo = titulo[: -len(fuente) - 3].strip()   # Google agrega " - Diario"
+        link = (it.findtext('link') or '').strip()
+        try:
+            fecha = parsedate_to_datetime(it.findtext('pubDate')).astimezone(AR).date().isoformat()
+        except Exception:
+            fecha = None
+        if titulo and link.startswith('https://'):
+            out.append({'id': _clave_titulo(titulo), 'titulo': titulo, 'fuente': fuente,
+                        'fecha': fecha, 'link': link})
+    return out
 
 
-def normalizar_novedad(n: dict, alias: str) -> dict | None:
-    titulo = _texto_plano(_primero(n, 'label', 'title', 'titulo', 'subject'))
-    texto = _texto_plano(_primero(n, 'description', 'text', 'body', 'message', 'content'))
-    if not titulo and not texto:
-        return None
-    tags = n.get('tags') or []
-    if isinstance(tags, (str, dict)):
-        tags = [tags]
-    nombres = []
-    for t in tags:
-        v = (t.get('type') or t.get('id') or t.get('name') or '') if isinstance(t, dict) else str(t)
-        nombres.append(str(v).lower())
-    for k in ('type', 'category', 'categoria'):
-        if n.get(k):
-            nombres.append(str(n[k]).lower())
-    categoria = next((CATEGORIAS[x] for x in nombres if x in CATEGORIAS), 'Novedad')
-    link = None
-    acciones = n.get('actions') or []
-    if isinstance(acciones, dict):
-        acciones = [acciones]
-    for a in acciones:
-        if isinstance(a, dict):
-            link = _primero(a, 'link', 'url', 'href', 'deeplink')
-            if link:
-                break
-    link = link or _primero(n, 'link', 'url', 'permalink')
-    if link and not str(link).startswith('https://'):
-        link = None   # solo links web seguros
-    fecha = _primero(n, 'from_date', 'date_created', 'start_date', 'created_at', 'date')
-    return {'id': str(_primero(n, 'id', 'notice_id') or titulo[:60]), 'alias': alias,
-            'titulo': titulo or texto[:90], 'texto': texto if titulo else '',
-            'categoria': categoria, 'fecha': str(fecha)[:10] if fecha else None, 'link': link}
+def _leer_titulares(dias: int) -> list[dict]:
+    import requests
+    vistos, out = set(), []
+    for q in BUSQUEDAS:
+        try:
+            r = requests.get(GOOGLE_NEWS, timeout=15, params={
+                'q': f'{q} when:{dias}d', 'hl': 'es-419', 'gl': 'AR', 'ceid': 'AR:es-419'})
+            r.raise_for_status()
+            filas = parsear_rss(r.text)
+        except Exception:
+            continue
+        for f in filas:
+            if f['id'] not in vistos:
+                vistos.add(f['id'])
+                out.append(f)
+    return out
 
 
-def novedades_cuenta(client, alias: str) -> list[dict]:
-    def leer():
-        data = client._get('/communications/notices', {'limit': 20, 'offset': 0}) or {}
-        filas = data.get('results') if isinstance(data, dict) else data
-        return [x for x in (normalizar_novedad(n, alias) for n in filas or [] if isinstance(n, dict)) if x]
-    return _cacheado(('nov', alias), 1800, leer)
+PROMPT_NOTICIAS = """Sos el analista de un vendedor argentino de MercadoLibre (vende productos importados, usa Full, Flex, \
+Mercado Ads y cobra con Mercado Pago; es Responsable Inscripto). Te paso titulares de diarios de los últimos días.
+
+Quedate SOLO con los que le cambian algo concreto a un vendedor de MercadoLibre en Argentina:
+comisiones, cargos o costos de vender; políticas, reglas o requisitos para vendedores; envíos, Full o Flex;
+impuestos, percepciones o retenciones sobre ventas o cobros (ARCA, IIBB, IVA); Mercado Ads; cobros, retiros o
+plazos de Mercado Pago para vendedores; reputación y reclamos; fechas y reglas de eventos oficiales (Hot Sale,
+CyberMonday, Black Friday).
+
+Descartá: acciones, balances y bolsa; empleo y repartidores; notas para compradores (qué comprar, estafas a
+compradores, ofertas); otros países salvo que el cambio aplique también a Argentina; Mercado Pago como banco o
+inversión para personas; notas de opinión o de marca sin un cambio concreto.
+
+Para cada titular que quede devolvé: su número, el tema, la importancia (alta = cambia costos, reglas o
+impuestos ya o pronto; media = conviene saberlo) y una línea de por qué le importa al vendedor (máximo 20
+palabras, en español rioplatense, sin repetir el título). Si ninguno sirve, devolvé la lista vacía."""
+
+ESQUEMA_NOTICIAS = {
+    'type': 'object',
+    'properties': {'relevantes': {'type': 'array', 'items': {
+        'type': 'object',
+        'properties': {'n': {'type': 'integer'}, 'tema': {'type': 'string', 'enum': TEMAS},
+                       'importancia': {'type': 'string', 'enum': ['alta', 'media']},
+                       'por_que': {'type': 'string'}},
+        'required': ['n', 'tema', 'importancia', 'por_que'], 'additionalProperties': False}}},
+    'required': ['relevantes'], 'additionalProperties': False,
+}
 
 
-def juntar_novedades(por_cuenta: dict) -> list[dict]:
-    """La misma novedad suele llegar a todas las cuentas: una sola fila, con
-    las cuentas que la recibieron. Alertas primero, después por fecha."""
-    unicas = {}
-    for alias, filas in por_cuenta.items():
-        for n in filas:
-            k = (n['titulo'], n['texto'][:120])
-            if k in unicas:
-                unicas[k]['cuentas'].append(alias)
-            else:
-                unicas[k] = {**n, 'cuentas': [alias]}
-    filas = sorted(unicas.values(), key=lambda n: n['fecha'] or '', reverse=True)
-    return sorted(filas, key=lambda n: n['categoria'] != 'Alerta')   # estable: mantiene la fecha
+def clasificar_titulares(titulares: list[dict], on_tokens=None) -> dict:
+    """{id: {tema, importancia, por_que}} de los relevantes; los demás no
+    aparecen. Una sola llamada a Haiku por tanda."""
+    import json as _json
+    import anthropic
+    if not titulares:
+        return {}
+    lista = '\n'.join(f'{i}. {t["titulo"]} ({t["fuente"]})' for i, t in enumerate(titulares))
+    resp = anthropic.Anthropic().messages.create(
+        model=MODELO_NOTICIAS, max_tokens=8000,
+        output_config={'effort': 'low', 'format': {'type': 'json_schema', 'schema': ESQUEMA_NOTICIAS}},
+        system=PROMPT_NOTICIAS,
+        messages=[{'role': 'user', 'content': lista}])
+    if on_tokens:
+        on_tokens(MODELO_NOTICIAS, resp.usage.input_tokens, resp.usage.output_tokens)
+    if resp.stop_reason != 'end_turn':
+        raise RuntimeError(f'La clasificación se cortó ({resp.stop_reason})')
+    texto = next(b.text for b in resp.content if b.type == 'text')
+    out = {}
+    for r in _json.loads(texto)['relevantes']:
+        if 0 <= r['n'] < len(titulares):
+            out[titulares[r['n']]['id']] = {k: r[k] for k in ('tema', 'importancia', 'por_que')}
+    return out
+
+
+def unir_noticias(guardado: dict, titulares: list[dict], clasificados: dict, hoy: date) -> dict:
+    """Suma lo nuevo a lo guardado y descarta lo de más de 30 días. `vistos`
+    guarda todo lo ya clasificado (relevante o no) para no pagarlo dos veces."""
+    limite = (hoy - timedelta(days=NOTICIAS_DIAS)).isoformat()
+    vistos = {k: v for k, v in (guardado.get('vistos') or {}).items() if v >= limite}
+    items = {n['id']: n for n in guardado.get('items') or [] if (n.get('fecha') or hoy.isoformat()) >= limite}
+    for t in titulares:
+        vistos[t['id']] = t['fecha'] or hoy.isoformat()
+        if t['id'] in clasificados and (t['fecha'] or hoy.isoformat()) >= limite:
+            items[t['id']] = {**t, **clasificados[t['id']]}
+    orden = sorted(items.values(), key=lambda n: n.get('fecha') or '', reverse=True)
+    return {'fecha': hoy.isoformat(), 'vistos': vistos, 'items': orden}
+
+
+_noticias_lock = threading.Lock()
+
+
+def noticias(on_tokens=None, forzar: bool = False) -> dict:
+    """Las noticias para vendedores; se actualizan una vez por día."""
+    hoy = hoy_ar()
+    guardado = db_load(NOTICIAS_PATH) or {}
+    if guardado.get('fecha') == hoy.isoformat() and not forzar:
+        return guardado
+    if not _noticias_lock.acquire(blocking=False):
+        return guardado     # otro pedido ya está actualizando
+    try:
+        dias = 7 if guardado.get('items') is not None else NOTICIAS_DIAS
+        titulares = _leer_titulares(dias)
+        if not titulares and guardado:
+            return guardado     # Google no respondió: se muestra lo de ayer
+        ya = guardado.get('vistos') or {}
+        nuevos = [t for t in titulares if t['id'] not in ya]
+        try:
+            clasificados = clasificar_titulares(nuevos, on_tokens) if nuevos else {}
+        except Exception as e:
+            # No reintentar en cada visita (cada intento se paga): mañana de nuevo
+            res = {**guardado, 'fecha': hoy.isoformat(), 'error': f'No se pudieron filtrar las noticias: {str(e)[:200]}'}
+            db_save(NOTICIAS_PATH, res)
+            return res
+        res = unir_noticias(guardado, titulares, clasificados, hoy)
+        db_save(NOTICIAS_PATH, res)
+        return res
+    finally:
+        _noticias_lock.release()

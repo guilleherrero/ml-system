@@ -117,6 +117,7 @@ _TOKEN_PRICES = {
     'claude-opus-4-7':            {'input': 15.0,  'output': 75.0},
     'claude-sonnet-4-6':          {'input':  3.0,  'output': 15.0},
     'claude-haiku-4-5-20251001':  {'input':  0.25, 'output':  1.25},
+    'claude-haiku-5-5':           {'input':  0.10, 'output':  0.50},
 }
 
 def _log_token_usage(funcion: str, modelo: str, input_tokens: int, output_tokens: int):
