@@ -19082,6 +19082,19 @@ def _start_scheduler():
             description='Trae ventas y facturación de ML y cobros de MP de los últimos 45 días y valúa el costo de mercadería.',
         )
 
+        # Cambios y Monitoreo: vuelve a medir los cambios aplicados cada 6 h y
+        # rehace las sugerencias que tengan más de 24 h.
+        def _job_cambios_monitoreo():
+            from web.cambios_monitoreo_routes import refrescar_todo
+            refrescar_todo()
+
+        jm.register_job(
+            'cambios_monitoreo_6h', _job_cambios_monitoreo,
+            IntervalTrigger(hours=6, timezone='America/Argentina/Buenos_Aires'),
+            name='Cambios y Monitoreo',
+            description='Mide antes/después de los cambios aplicados y renueva las sugerencias vencidas.',
+        )
+
         # Job 12 — Mensajes automáticos post-venta (DESHABILITADO — API /messages/orders 404)
         # Requiere habilitación especial por parte de ML para la app.
         # Re-habilitar cuando ML apruebe el acceso a la API de mensajes post-venta.
@@ -20799,6 +20812,12 @@ try:
     app.register_blueprint(_bp_publicaciones_nuevo)
 except Exception as _e:
     print(f'[publicaciones_nuevo] ERROR registrando las rutas: {_e}')
+
+try:
+    from web.cambios_monitoreo_routes import bp as _bp_cambios_monitoreo
+    app.register_blueprint(_bp_cambios_monitoreo)
+except Exception as _e:
+    print(f'[cambios_monitoreo] ERROR registrando las rutas: {_e}')
 
 # Start scheduler on every worker — keep workers=1 in Procfile to avoid duplicate runs
 _app_scheduler = _start_scheduler()

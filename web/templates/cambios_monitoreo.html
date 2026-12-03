@@ -1,0 +1,436 @@
+{% extends "base.html" %}
+{% set tema_listo = true %}
+{% block title %} — Cambios y Monitoreo{% endblock %}
+
+{% block content %}
+<style>
+.cm-tabs{display:flex;gap:.3rem;border-bottom:1px solid var(--app-border);margin-bottom:1rem}
+.cm-tabs button{border:0;background:none;padding:.55rem 1rem;font-weight:700;color:var(--app-text-2);border-bottom:2px solid transparent;margin-bottom:-1px}
+.cm-tabs button.on{color:var(--app-text);border-bottom-color:var(--app-text)}
+.cm-tabs .n{font-size:.7rem;background:var(--app-surface-2);border-radius:999px;padding:1px 7px;margin-left:.3rem}
+.cm-barra{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:.9rem}
+.cm-barra .form-select,.cm-barra .form-control{width:auto;font-size:.82rem}
+.cm-barra .buscar{flex:1 1 220px;min-width:180px}
+.cm-act{display:flex;gap:.5rem;align-items:center;font-size:.78rem;color:var(--app-muted);flex-wrap:wrap}
+.cm-lista{display:flex;flex-direction:column;gap:.6rem}
+.cm-pub{border:1px solid var(--app-border);background:var(--app-surface);border-radius:var(--radius-card)}
+.cm-cab{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:.8rem;align-items:center;padding:.65rem .8rem;cursor:pointer;
+  background:none;border:0;width:100%;text-align:left;color:var(--app-text)}
+.cm-cab img,.cm-cab .sinimg{width:64px;height:64px;object-fit:contain;background:#fff;border-radius:var(--radius-sm)}
+.cm-cab .sinimg{display:flex;align-items:center;justify-content:center;color:var(--app-muted);background:var(--app-surface-2)}
+.cm-cab .tit{font-weight:600;font-size:.88rem;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cm-cab .meta{font-size:.76rem;color:var(--app-muted);margin-top:.2rem;display:flex;gap:.6rem;flex-wrap:wrap}
+.cm-cab .precio{font-weight:700;color:var(--app-text)}
+.cm-cuenta{font-weight:800;font-size:.8rem;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.cm-cuenta.hay{background:var(--color-warning-100);color:var(--color-warning-700)}
+.cm-cuenta.no{background:var(--app-surface-2);color:var(--app-muted)}
+.cm-sugs{border-top:1px solid var(--app-border);padding:.4rem .8rem .8rem}
+.cm-sug{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.8rem;padding:.7rem 0;border-bottom:1px dashed var(--app-border)}
+.cm-sug:last-child{border-bottom:0}
+.cm-sug .tipo{font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.03em;color:var(--app-text-2)}
+.cm-sug .cambio{font-size:.92rem;margin:.2rem 0;word-break:break-word}
+.cm-sug .cambio .de{color:var(--app-muted);text-decoration:line-through}
+.cm-sug .cambio .a{font-weight:700}
+.cm-sug .porque{font-size:.8rem;color:var(--app-text-2)}
+.cm-sug .imp{font-size:.76rem;margin-top:.2rem;display:flex;gap:.7rem;flex-wrap:wrap}
+.cm-sug .btns{display:flex;flex-direction:column;gap:.3rem;min-width:110px}
+.pri{font-size:.66rem;font-weight:800;text-transform:uppercase;border-radius:var(--radius-sm);padding:1px 6px;margin-left:.4rem}
+.pri.alta{background:var(--color-critical-100);color:var(--color-critical-700)}
+.pri.media{background:var(--color-warning-100);color:var(--color-warning-700)}
+.pri.baja{background:var(--app-surface-2);color:var(--app-text-2)}
+.chip{display:inline-block;font-size:.66rem;font-weight:800;text-transform:uppercase;border-radius:var(--radius-sm);padding:1px 6px;background:var(--color-info-100);color:var(--color-info-700)}
+.cm-res{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;margin-bottom:1rem}
+.cm-kpi{border:1px solid var(--app-border);border-radius:var(--radius-card);padding:.7rem .9rem;background:var(--app-surface)}
+.cm-kpi .l{font-size:.76rem;color:var(--app-text-2)} .cm-kpi .n{font-size:1.5rem;font-weight:800;letter-spacing:-.02em}
+.cm-kpi .s{font-size:.72rem;color:var(--app-muted)}
+.cm-est{font-weight:800;font-size:.8rem;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.cm-est.funciona{background:var(--color-success-100);color:var(--color-success-700)}
+.cm-est.empeora{background:var(--color-critical-100);color:var(--color-critical-700)}
+.cm-est.pronto,.cm-est.neutro,.cm-est.revertido{background:var(--app-surface-2);color:var(--app-text-2)}
+.cm-det{border-top:1px solid var(--app-border);padding:.8rem 1rem 1rem}
+.cm-tabla{width:100%;font-size:.82rem;border-collapse:collapse;margin-bottom:.7rem}
+.cm-tabla th,.cm-tabla td{padding:.35rem .5rem;border-bottom:1px solid var(--app-border);text-align:right}
+.cm-tabla th:first-child,.cm-tabla td:first-child{text-align:left}
+.cm-graf{position:relative;height:190px}
+.up{color:var(--color-success-500)} .down{color:var(--color-critical-500)} .flat{color:var(--app-muted)}
+.cm-vacio{padding:1.6rem .5rem;text-align:center;color:var(--app-muted);border:1px dashed var(--app-border);border-radius:var(--radius-card)}
+.cm-error{padding:.8rem 1rem;border:1px solid var(--color-critical-400);border-radius:var(--radius-ctl);color:var(--color-critical-700);background:var(--color-critical-100);font-size:.85rem}
+.cm-aviso{font-size:.76rem;color:var(--app-muted)}
+.cm-prog{height:6px;background:var(--app-surface-2);border-radius:999px;overflow:hidden;margin:.6rem auto;max-width:320px}
+.cm-prog div{height:100%;background:var(--app-text);transition:width .4s}
+.esq{background:linear-gradient(90deg,var(--app-surface-2),var(--app-surface),var(--app-surface-2));background-size:200% 100%;animation:esq 1.2s infinite linear;border-radius:var(--radius-card)}
+@keyframes esq{to{background-position:-200% 0}}
+.cm-modal pre{white-space:pre-wrap;font-size:.8rem;max-height:220px;overflow:auto;background:var(--app-surface-2);padding:.6rem;border-radius:var(--radius-sm)}
+@media (max-width:700px){
+  .cm-cab{grid-template-columns:52px minmax(0,1fr)} .cm-cab img,.cm-cab .sinimg{width:52px;height:52px}
+  .cm-cab .cm-cuenta,.cm-cab .cm-est{grid-column:1 / -1;justify-self:start}
+  .cm-sug{grid-template-columns:1fr} .cm-sug .btns{flex-direction:row;min-width:0}
+  .cm-barra .form-select{flex:1 1 45%}
+}
+</style>
+
+<div class="page-header">
+  <div>
+    <h1><i class="bi bi-magic me-2 text-primary"></i>Cambios y Monitoreo</h1>
+    <div class="sub">Qué conviene cambiar en cada publicación (sin bajar del 35 % de margen) y si los cambios que aplicaste están funcionando.</div>
+  </div>
+  <div class="cm-act">
+    {% if cuentas|length > 1 %}
+    <select class="form-select form-select-sm" style="width:auto" onchange="location.href='/cambios/'+encodeURIComponent(this.value)+(TAB==='monitoreo'?'?tab=monitoreo':'')">
+      {% for c in cuentas %}<option value="{{ c }}" {{ 'selected' if c == alias }}>{{ c }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <span id="act"></span>
+    <button id="btn-act" class="btn btn-sm btn-outline-secondary" onclick="actualizar()"><i class="bi bi-arrow-clockwise"></i> Actualizar</button>
+  </div>
+</div>
+
+{% if not cuentas %}
+<div class="cm-vacio">No hay cuentas de Mercado Libre conectadas.</div>
+{% else %}
+<div class="cm-tabs">
+  <button id="t-cambios" onclick="verTab('cambios')">Cambios <span class="n" id="n-cambios">…</span></button>
+  <button id="t-monitoreo" onclick="verTab('monitoreo')">Monitoreo <span class="n" id="n-monitoreo">…</span></button>
+</div>
+
+<div id="p-cambios">
+  <div class="cm-barra">
+    <input id="f-q" class="form-control form-control-sm buscar" placeholder="Buscar publicación por título o MLA…" oninput="buscarLuego()">
+    <select id="f-tipo" class="form-select form-select-sm" onchange="cargarCambios()">
+      <option value="">Todos los tipos de cambio</option>
+      {% for k, n in tipos %}<option value="{{ k }}">{{ n }}</option>{% endfor %}
+    </select>
+    <select id="f-pri" class="form-select form-select-sm" onchange="cargarCambios()">
+      <option value="">Todas las prioridades</option><option value="alta">Prioridad alta</option>
+      <option value="media">Prioridad media</option><option value="baja">Prioridad baja</option>
+    </select>
+  </div>
+  <div id="c-aviso" class="cm-aviso mb-2"></div>
+  <div id="c-lista" class="cm-lista">{% for i in range(5) %}<div class="esq" style="height:86px"></div>{% endfor %}</div>
+</div>
+
+<div id="p-monitoreo" style="display:none">
+  <div id="m-res" class="cm-res"></div>
+  <div id="m-lista" class="cm-lista">{% for i in range(3) %}<div class="esq" style="height:86px"></div>{% endfor %}</div>
+</div>
+{% endif %}
+
+<div class="modal fade cm-modal" id="confirmar" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title" id="cf-tit"></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body" id="cf-cuerpo"></div>
+    <div class="modal-footer">
+      <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+      <button class="btn btn-primary" id="cf-ok">Sí, cambiar en Mercado Libre</button>
+    </div>
+  </div></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const ALIAS = {{ alias|tojson }};
+let TAB = {{ tab|tojson }}, ITEMS = [], CAMBIOS = [], METRICAS = {}, ABIERTO = null, GRAF = null, T_BUSCAR = null, T_POLL = null, PEDIDO = 0;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => n == null ? '—' : '$' + Math.round(n).toLocaleString('es-AR');
+const num = n => n == null ? '—' : Math.round(n).toLocaleString('es-AR');
+const pct = (n, d = 1) => n == null ? '—' : (n * 100).toLocaleString('es-AR', {minimumFractionDigits: d, maximumFractionDigits: d}) + ' %';
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const hora = iso => iso ? new Date(iso + '-03:00').toLocaleString('es-AR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '';
+const fecha = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '';
+
+async function pedir(url, opts) {
+  try { const r = await fetch(url, opts); return await r.json(); }
+  catch (e) { return {ok: false, error: 'Sin conexión con el servidor'}; }
+}
+const post = (url, datos) => pedir(url, {method: 'POST', body: new URLSearchParams({alias: ALIAS, ...datos})});
+const errorHtml = (txt, fn) => `<div class="cm-error">${esc(txt)} <button class="btn btn-sm btn-link p-0 ms-2" onclick="${fn}">Reintentar</button></div>`;
+
+function verTab(t) {
+  TAB = t;
+  $('t-cambios').classList.toggle('on', t === 'cambios');
+  $('t-monitoreo').classList.toggle('on', t === 'monitoreo');
+  $('p-cambios').style.display = t === 'cambios' ? '' : 'none';
+  $('p-monitoreo').style.display = t === 'monitoreo' ? '' : 'none';
+  history.replaceState(null, '', location.pathname + (t === 'monitoreo' ? '?tab=monitoreo' : ''));
+  ABIERTO = null;
+  if (t === 'monitoreo') cargarMonitoreo(); else cargarCambios();
+}
+
+// ── Cambios ──────────────────────────────────────────────────────────────
+function buscarLuego() { clearTimeout(T_BUSCAR); T_BUSCAR = setTimeout(cargarCambios, 300); }
+
+async function cargarCambios() {
+  const yo = ++PEDIDO;
+  clearTimeout(T_POLL);
+  const q = new URLSearchParams({alias: ALIAS, tipo: $('f-tipo').value, prioridad: $('f-pri').value, q: $('f-q').value.trim()});
+  const j = await pedir('/cambios/api/sugerencias?' + q);
+  if (yo !== PEDIDO) return;
+  if (!j.ok) { $('c-lista').innerHTML = errorHtml(j.error || 'No se pudieron cargar las sugerencias', 'cargarCambios()'); return; }
+  const calc = j.calculando;
+  $('act').textContent = j.actualizado ? 'Analizado ' + hora(j.actualizado) : '';
+  $('btn-act').disabled = !!calc;
+  if (calc) T_POLL = setTimeout(cargarCambios, 4000);
+  if (!j.actualizado) {
+    const p = calc && calc.total ? calc.hecho / calc.total : 0;
+    $('c-lista').innerHTML = `<div class="cm-vacio"><b>Analizando tus publicaciones…</b><br>
+      Se revisan precio, competencia, título, descripción, fotos, ficha técnica y envío de cada una.
+      ${calc && calc.total ? `<div class="cm-prog"><div style="width:${Math.round(p * 100)}%"></div></div>${calc.hecho} de ${calc.total}` : ''}</div>`;
+    $('n-cambios').textContent = '…';
+    return;
+  }
+  ITEMS = j.items;
+  $('n-cambios').textContent = j.total_cuenta;
+  $('c-aviso').innerHTML = (calc ? `Reanalizando (${calc.hecho} de ${calc.total})… se muestra el análisis anterior. ` : '')
+    + (j.error_ultimo ? `<span class="down">El último análisis falló: ${esc(j.error_ultimo)}</span>` : '');
+  pintarCambios();
+}
+
+function pintarCambios() {
+  if (!ITEMS.length) {
+    const filtro = $('f-tipo').value || $('f-pri').value || $('f-q').value.trim();
+    $('c-lista').innerHTML = `<div class="cm-vacio">${filtro ? 'Ninguna publicación con sugerencias para este filtro.' : 'No hay publicaciones activas para analizar.'}</div>`;
+    return;
+  }
+  $('c-lista').innerHTML = ITEMS.map((it, i) => {
+    const n = it.sugerencias.length;
+    const abierta = ABIERTO === it.item_id;
+    return `<div class="cm-pub" id="pub-${it.item_id}">
+      <button class="cm-cab" onclick="abrirPub('${it.item_id}')">
+        ${it.imagen ? `<img src="${esc(it.imagen)}" alt="" loading="lazy">` : '<div class="sinimg"><i class="bi bi-image"></i></div>'}
+        <div><div class="tit">${esc(it.titulo)}</div>
+          <div class="meta"><span class="precio">${money(it.precio)}</span>${it.catalogo ? '<span class="chip">Catálogo</span>' : ''}
+            <span>${it.margen != null ? 'Margen ' + pct(it.margen, 0) : 'Sin costo cargado'}</span>
+            ${it.precio_minimo ? `<span>Mínimo 35 %: ${money(it.precio_minimo)}</span>` : ''}<span>${it.item_id}</span></div></div>
+        <span class="cm-cuenta ${n ? 'hay' : 'no'}">${n ? n + (n === 1 ? ' sugerencia' : ' sugerencias') : 'Sin sugerencias'}</span>
+      </button>
+      ${abierta && n ? `<div class="cm-sugs">${it.sugerencias.map(s => htmlSug(s, it)).join('')}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+function htmlSug(s, it) {
+  const btns = s.aplicable
+    ? `<button class="btn btn-sm btn-primary" onclick="pedirAplicar('${s.id}')">Aplicar</button>`
+    : (s.enlace ? `<a class="btn btn-sm btn-outline-primary" href="${esc(s.enlace)}" target="_blank" rel="noopener">${s.enlace.startsWith('/') ? 'Cargar' : 'Ver en ML'}</a>` : '');
+  return `<div class="cm-sug" id="sug-${s.id}">
+    <div>
+      <div class="tipo">${esc(s.nombre_tipo)}<span class="pri ${s.prioridad}">${s.prioridad}</span></div>
+      <div class="cambio"><span class="de">${esc(s.actual)}</span> → <span class="a">${esc(s.sugerido)}</span></div>
+      <div class="porque">${esc(s.porque)}</div>
+      <div class="imp">${s.impacto ? `<span><i class="bi bi-graph-up-arrow"></i> ${esc(s.impacto)}</span>` : ''}
+        ${s.margen_texto ? `<span><b>${esc(s.margen_texto)}</b></span>` : ''}</div>
+    </div>
+    <div class="btns">${btns}
+      <button class="btn btn-sm btn-outline-secondary" onclick="posponer('${s.id}')" title="Ocultar 7 días">Posponer</button>
+      <button class="btn btn-sm btn-link text-muted" onclick="descartar('${s.id}')">Descartar</button>
+    </div></div>`;
+}
+
+function abrirPub(id) { ABIERTO = ABIERTO === id ? null : id; pintarCambios(); }
+const buscarSug = id => { for (const it of ITEMS) for (const s of it.sugerencias) if (s.id === id) return [it, s]; return [null, null]; };
+
+function quitarSug(id) {
+  for (const it of ITEMS) it.sugerencias = it.sugerencias.filter(s => s.id !== id);
+  $('n-cambios').textContent = Math.max(0, (parseInt($('n-cambios').textContent) || 1) - 1);
+  pintarCambios();
+}
+
+async function descartar(id) {
+  const j = await post('/cambios/api/descartar', {id});
+  if (!j.ok) return alert(j.error); quitarSug(id);
+}
+async function posponer(id) {
+  const j = await post('/cambios/api/posponer', {id});
+  if (!j.ok) return alert(j.error); quitarSug(id);
+}
+
+let MODAL = null;
+function confirmar(titulo, cuerpo, fn) {
+  $('cf-tit').textContent = titulo; $('cf-cuerpo').innerHTML = cuerpo;
+  const ok = $('cf-ok'); ok.disabled = false; ok.textContent = 'Sí, cambiar en Mercado Libre';
+  ok.onclick = async () => { ok.disabled = true; ok.textContent = 'Cambiando…'; await fn(); };
+  MODAL = MODAL || new bootstrap.Modal($('confirmar')); MODAL.show();
+}
+const valorTxt = v => {
+  if (typeof v === 'number') return money(v);
+  if (v && typeof v === 'object') {
+    const e = Object.entries(v), xs = [...new Set(e.map(([, x]) => x))];
+    return xs.length === 1 ? money(xs[0]) + (e.length > 1 ? ` (${e.length} variantes)` : '') : e.map(([k, x]) => `${k}: ${money(x)}`).join(' · ');
+  }
+  return v;
+};
+
+function pedirAplicar(id) {
+  const [it, s] = buscarSug(id);
+  if (!s) return;
+  const largo = s.tipo === 'descripcion';
+  const cuerpo = `<p class="mb-2"><b>${esc(it.titulo)}</b> (${it.item_id})</p>
+    <div class="mb-1 cm-aviso">Ahora</div>${largo ? `<pre>${esc(s.valor_actual)}</pre>` : `<p>${esc(valorTxt(s.valor_actual))}</p>`}
+    <div class="mb-1 cm-aviso">Queda</div>${largo ? `<pre>${esc(s.valor_sugerido)}</pre>` : `<p><b>${esc(valorTxt(s.valor_sugerido))}</b></p>`}
+    ${s.margen_texto ? `<p class="mb-1">${esc(s.margen_texto)}.</p>` : ''}
+    ${s.tipo === 'precio' ? '<p class="cm-aviso mb-0">Si la publicación tiene otros colores (variantes), el precio se cambia en todas, y solo si cada una queda con 35 % o más.</p>' : ''}
+    <p class="cm-aviso mb-0">El cambio queda registrado en Monitoreo y lo podés revertir desde ahí.</p>`;
+  confirmar('¿Cambiar ' + s.nombre_tipo.toLowerCase() + ' en Mercado Libre?', cuerpo, async () => {
+    const j = await post('/cambios/api/aplicar', {id});
+    MODAL.hide();
+    if (!j.ok) return alert(j.error);
+    quitarSug(id);
+    $('n-monitoreo').textContent = (parseInt($('n-monitoreo').textContent) || 0) + 1;
+    alert('Listo: cambiado en Mercado Libre. Lo vas a ver en Monitoreo.');
+  });
+}
+
+async function actualizar() {
+  if (TAB === 'monitoreo') return cargarMonitoreo(true);
+  $('btn-act').disabled = true;
+  await post('/cambios/api/actualizar', {});
+  cargarCambios();
+}
+
+// ── Monitoreo ────────────────────────────────────────────────────────────
+const NOMBRE_EST = {funciona: '🟢 Está funcionando', empeora: '🔴 Está empeorando', pronto: '⚪ Todavía es pronto', neutro: '⚪ Sin diferencia clara', revertido: 'Revertido'};
+
+async function cargarMonitoreo(forzar) {
+  const yo = ++PEDIDO;
+  if (forzar) $('m-lista').innerHTML = [1, 2, 3].map(() => '<div class="esq" style="height:86px"></div>').join('');
+  $('btn-act').disabled = true;
+  const j = await pedir('/cambios/api/monitoreo?' + new URLSearchParams({alias: ALIAS, forzar: forzar ? '1' : ''}));
+  if (yo !== PEDIDO) return;
+  $('btn-act').disabled = false;
+  if (!j.ok) { $('m-lista').innerHTML = errorHtml(j.error || 'No se pudo cargar el monitoreo', 'cargarMonitoreo(true)'); return; }
+  CAMBIOS = j.cambios; METRICAS = j.metricas;
+  $('act').textContent = 'Medido ' + hora(j.actualizado) + ' · se actualiza solo cada 6 h';
+  const r = j.resumen;
+  $('n-monitoreo').textContent = r.activos;
+  $('m-res').innerHTML = `
+    <div class="cm-kpi"><div class="l">Cambios activos</div><div class="n">${r.activos}</div><div class="s">${r.pronto} todavía en espera</div></div>
+    <div class="cm-kpi"><div class="l">Están funcionando</div><div class="n up">${r.funcionan}</div><div class="s">${r.empeoran} empeorando</div></div>
+    <div class="cm-kpi"><div class="l">Ingreso extra estimado</div><div class="n">${money(r.ingreso_extra)}</div><div class="s">ingresos después − antes, en los que funcionan</div></div>`;
+  if (!CAMBIOS.length) { $('m-lista').innerHTML = '<div class="cm-vacio">Todavía no aplicaste cambios. Cuando apliques uno desde la pestaña Cambios, acá vas a ver si funciona.</div>'; return; }
+  pintarMonitoreo();
+}
+
+function estadoDe(c) {
+  if (c.estado === 'revertido') return 'revertido';
+  return ((METRICAS[c.id] || {}).resultado || {}).estado || 'pronto';
+}
+
+function pintarMonitoreo() {
+  $('m-lista').innerHTML = CAMBIOS.map(c => {
+    const est = estadoDe(c), m = METRICAS[c.id] || {};
+    const abierto = ABIERTO === c.id;
+    return `<div class="cm-pub">
+      <button class="cm-cab" onclick="abrirCambio('${c.id}')">
+        ${c.imagen ? `<img src="${esc(c.imagen)}" alt="" loading="lazy">` : '<div class="sinimg"><i class="bi bi-image"></i></div>'}
+        <div><div class="tit">${esc(c.titulo)}</div>
+          <div class="meta"><span><b>${esc(c.nombre_tipo)}</b>: <span class="text-decoration-line-through">${esc(corto(valorTxt(c.antes)))}</span> → <b>${esc(corto(valorTxt(c.despues)))}</b></span></div>
+          <div class="meta"><span>${hora(c.fecha)}</span><span>por ${esc(c.por)}</span>
+            ${c.estado === 'revertido' ? `<span>revertido ${hora(c.revertido_fecha)} por ${esc(c.revertido_por)}</span>` : ''}
+            ${m.resultado && c.estado !== 'revertido' ? `<span>${esc(m.resultado.texto)}</span>` : ''}</div></div>
+        <span class="cm-est ${est}">${NOMBRE_EST[est]}</span>
+      </button>
+      ${abierto ? htmlDetalle(c, m) : ''}
+    </div>`;
+  }).join('');
+  if (ABIERTO) dibujar();
+}
+const corto = t => { t = String(t ?? ''); return t.length > 70 ? t.slice(0, 70) + '…' : t; };
+
+function fila(nombre, a, b, fmt, clave) {
+  const va = a ? a[clave] : null, vb = b ? b[clave] : null;
+  let d = '';
+  if (va != null && vb != null && va !== 0) {
+    const x = (vb - va) / Math.abs(va);
+    d = Math.abs(x) < 0.005 ? '<span class="flat">=</span>'
+      : `<span class="${x > 0 ? 'up' : 'down'}">${x > 0 ? '+' : ''}${pct(x, 0)}</span>`;
+  }
+  return `<tr><td>${nombre}</td><td>${fmt(va)}</td><td>${fmt(vb)}</td><td>${d}</td></tr>`;
+}
+
+function htmlDetalle(c, m) {
+  if (m.error) return `<div class="cm-det"><div class="cm-error">${esc(m.error)}</div></div>`;
+  const a = m.antes, b = m.despues;
+  const cat = m.catalogo ? `<tr><td>Catálogo</td><td>${m.catalogo.antes == null ? '—' : m.catalogo.antes ? 'Ganando' : 'Perdiendo'}</td>
+      <td>${m.catalogo.ahora == null ? '—' : m.catalogo.ahora ? 'Ganando' : 'Perdiendo'}</td><td></td></tr>` : '';
+  const largo = c.tipo === 'descripcion';
+  return `<div class="cm-det">
+    ${largo ? `<details class="mb-2"><summary class="cm-aviso">Ver descripción antes y después</summary><div class="row g-2 mt-1">
+       <div class="col-md-6"><pre>${esc(c.antes)}</pre></div><div class="col-md-6"><pre>${esc(c.despues)}</pre></div></div></details>` : ''}
+    ${m.n ? `<table class="cm-tabla"><thead><tr><th></th><th>${m.n} días antes</th><th>${m.n} días después</th><th>Cambio</th></tr></thead><tbody>
+      ${fila('Visitas', a, b, num, 'visitas')}
+      ${fila('Conversión', a, b, v => pct(v, 2), 'conversion')}
+      ${fila('Ventas (unidades)', a, b, num, 'unidades')}
+      ${fila('Ingresos', a, b, money, 'ingresos')}
+      ${fila('Margen', a, b, v => pct(v, 0), 'margen')}
+      ${cat}</tbody></table>`
+      : '<p class="cm-aviso">Todavía no pasó un día completo desde el cambio: las comparaciones aparecen mañana.</p>'}
+    <div class="d-flex gap-2 align-items-center mb-2 flex-wrap">
+      <select id="g-met" class="form-select form-select-sm" style="width:auto" onchange="dibujar()">
+        <option value="visitas">Visitas por día</option><option value="unidades">Unidades vendidas por día</option>
+        <option value="ingresos">Ingresos por día</option><option value="conversion">Conversión por día (%)</option>
+      </select>
+      <span class="cm-aviso">La línea vertical marca el día del cambio.</span>
+      ${c.estado === 'activo' && ['precio', 'titulo', 'descripcion'].includes(c.tipo)
+        ? `<button class="btn btn-sm ${estadoDe(c) === 'empeora' ? 'btn-danger' : 'btn-outline-secondary'} ms-auto" onclick="pedirRevertir('${c.id}')"><i class="bi bi-arrow-counterclockwise"></i> Revertir</button>` : ''}
+    </div>
+    <div class="cm-graf"><canvas id="graf"></canvas></div>
+    <p class="cm-aviso mt-2 mb-0">Por qué se hizo: ${esc(c.porque)}</p>
+  </div>`;
+}
+
+function abrirCambio(id) { ABIERTO = ABIERTO === id ? null : id; pintarMonitoreo(); }
+
+const lineaCambio = {
+  id: 'lineaCambio',
+  afterDatasetsDraw(chart, _, o) {
+    const i = chart.data.labels.indexOf(o.dia); if (i < 0) return;
+    const x = chart.scales.x.getPixelForValue(i), {top, bottom} = chart.chartArea, g = chart.ctx;
+    g.save(); g.strokeStyle = css('--color-critical-500') || '#d33'; g.lineWidth = 2; g.setLineDash([5, 4]);
+    g.beginPath(); g.moveTo(x, top); g.lineTo(x, bottom); g.stroke();
+    g.fillStyle = g.strokeStyle; g.font = '11px sans-serif'; g.fillText('Cambio', x + 4, top + 11); g.restore();
+  }
+};
+
+function dibujar() {
+  if (GRAF) { GRAF.destroy(); GRAF = null; }
+  const c = CAMBIOS.find(x => x.id === ABIERTO), m = METRICAS[ABIERTO] || {};
+  const ctx = $('graf'); if (!c || !ctx || !window.Chart || !m.serie) return;
+  const met = $('g-met').value;
+  GRAF = new Chart(ctx, {
+    type: 'line',
+    data: {labels: m.serie.map(d => fecha(d.dia)), datasets: [{data: m.serie.map(d => d[met]), borderColor: css('--app-text') || '#333',
+      backgroundColor: 'transparent', tension: .25, pointRadius: 2, spanGaps: true}]},
+    options: {responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: {legend: {display: false}, lineaCambio: {dia: fecha(c.dia)},
+        tooltip: {callbacks: {label: x => met === 'ingresos' ? money(x.raw) : met === 'conversion' ? (x.raw ?? '—') + ' %' : num(x.raw)}}},
+      scales: {y: {beginAtZero: true, ticks: {precision: 0}}, x: {ticks: {maxTicksLimit: 10}}}},
+    plugins: [lineaCambio]
+  });
+}
+
+function pedirRevertir(id) {
+  const c = CAMBIOS.find(x => x.id === id); if (!c) return;
+  const largo = c.tipo === 'descripcion';
+  confirmar('¿Volver al valor anterior?', `<p class="mb-2"><b>${esc(c.titulo)}</b></p>
+    <div class="cm-aviso">Ahora</div>${largo ? `<pre>${esc(c.despues)}</pre>` : `<p>${esc(valorTxt(c.despues))}</p>`}
+    <div class="cm-aviso">Vuelve a</div>${largo ? `<pre>${esc(c.antes)}</pre>` : `<p><b>${esc(valorTxt(c.antes))}</b></p>`}
+    ${c.tipo === 'precio' ? '<p class="cm-aviso mb-0">Ojo: volver al precio anterior puede dejar el margen debajo del 35 %.</p>' : ''}`,
+    async () => {
+      const j = await post('/cambios/api/revertir', {id});
+      MODAL.hide();
+      if (!j.ok) return alert(j.error);
+      cargarMonitoreo(true);
+    });
+}
+
+if (ALIAS) {
+  verTab(TAB);
+  // contadores de la otra pestaña
+  if (TAB === 'cambios') pedir('/cambios/api/monitoreo?alias=' + encodeURIComponent(ALIAS)).then(j => { if (j.ok) $('n-monitoreo').textContent = j.resumen.activos; });
+  else pedir('/cambios/api/sugerencias?alias=' + encodeURIComponent(ALIAS)).then(j => { if (j.ok && j.actualizado) $('n-cambios').textContent = j.total_cuenta; });
+  setInterval(() => { if (TAB === 'monitoreo' && !ABIERTO) cargarMonitoreo(); }, 30 * 60 * 1000);
+}
+</script>
+{% endblock %}
