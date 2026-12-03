@@ -197,10 +197,10 @@ def diagnosticar(desde: date, hasta: date, cuenta_alias: str = None, items_ml: d
     t = datos['total']
     ventas_mes, ganancia_mes = t['ventas'] * k, t['ganancia'] * k
     pend = [a for a in acciones if not a['hecha'] and a['proyecta'] and a['impacto']]
-    # El precio solo cierra lo que falta DESPUÉS de lo de bajo riesgo del mismo producto
+    # El precio es lo último: solo cubre lo que falta después de los demás ajustes del producto
     bajo_por_item = {}
     for a in pend:
-        if a['riesgo'] in ('ninguno', 'bajo'):
+        if a['regla'] != 'precio':
             bajo_por_item[a['item_id']] = bajo_por_item.get(a['item_id'], 0) + a['impacto']
     filas = {f['item_id']: f for f in datos['filas'] if f['item_id']}
     for a in pend:

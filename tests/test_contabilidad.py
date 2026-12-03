@@ -1901,6 +1901,9 @@ def test_diagnostico():
           and sum(len(g['acciones']) for g in d['productos']) + len(d['generales']) == len(d['acciones'])
           and all(g['debajo'] == (g['margen'] < 30) for g in d['productos']),
           'cada publicación agrupa sus propios ajustes y dice si está debajo del objetivo')
+    check(all(g['margen_todo'] <= 30.01 or not any(a['regla'] == 'precio' and a['impacto'] for a in g['acciones'])
+              for g in d['productos']),
+          'la suba de precio solo cubre lo que falta: no proyecta por encima del objetivo')
 
 
 def main():
