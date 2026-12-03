@@ -1,0 +1,306 @@
+{% extends "base.html" %}
+{% set tema_listo = true %}
+{% block title %} — Publicaciones Nuevo{% endblock %}
+
+{% block content %}
+<style>
+.pn-barra{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:.9rem}
+.pn-barra .form-select,.pn-barra .form-control{width:auto;font-size:.82rem}
+.pn-barra .buscar{flex:1 1 220px;min-width:180px}
+.pn-act{display:flex;gap:.5rem;align-items:center;font-size:.78rem;color:var(--app-muted)}
+/* Embudo */
+.pn-emb{border:1px solid var(--app-border);background:var(--app-surface);border-radius:var(--radius-card);padding:.8rem 1rem;margin-bottom:1rem}
+.pn-emb .pasos{display:flex;align-items:stretch;gap:.4rem;flex-wrap:wrap}
+.pn-paso{flex:1 1 140px;border-radius:var(--radius-ctl);background:var(--app-surface-2);padding:.55rem .75rem}
+.pn-paso .l{font-size:.75rem;color:var(--app-text-2)} .pn-paso .n{font-size:1.35rem;font-weight:700;letter-spacing:-.02em}
+.pn-paso .s{font-size:.72rem;color:var(--app-muted)}
+.pn-flecha{display:flex;flex-direction:column;justify-content:center;align-items:center;min-width:110px;text-align:center;font-size:.74rem;color:var(--app-text-2)}
+.pn-flecha b{font-size:1rem;color:var(--app-text)}
+.pn-emb .nota{font-size:.75rem;color:var(--app-muted);margin-top:.5rem}
+.pn-emb .opor{margin-top:.5rem;font-size:.82rem;font-weight:600;color:var(--color-warning-700)}
+/* Listado */
+.pn-lista{display:flex;flex-direction:column;gap:.6rem}
+.pn-pub{border:1px solid var(--app-border);background:var(--app-surface);border-radius:var(--radius-card)}
+.pn-pub.op{border-color:var(--color-warning-500);box-shadow:inset 3px 0 0 var(--color-warning-500)}
+.pn-pub.abierta{border-color:var(--app-text)}
+.pn-fila{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:.8rem;align-items:center;padding:.65rem .8rem;cursor:pointer;
+  background:none;border:0;width:100%;text-align:left;color:var(--app-text)}
+.pn-fila img,.pn-fila .sinimg{width:72px;height:72px;object-fit:contain;background:#fff;border-radius:var(--radius-sm)}
+.pn-fila .sinimg{display:flex;align-items:center;justify-content:center;color:var(--app-muted);background:var(--app-surface-2);font-size:1.4rem}
+.pn-fila .tit{font-weight:600;font-size:.88rem;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pn-fila .meta{font-size:.76rem;color:var(--app-muted);margin-top:.2rem;display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
+.pn-fila .precio{font-weight:700;color:var(--app-text)}
+.chip{display:inline-block;font-size:.66rem;font-weight:800;text-transform:uppercase;letter-spacing:.03em;border-radius:var(--radius-sm);padding:1px 6px}
+.chip.cat{background:var(--color-info-100);color:var(--color-info-700)}
+.chip.pau{background:var(--app-surface-2);color:var(--app-text-2)}
+.chip.op{background:var(--color-warning-100);color:var(--color-warning-700)}
+.pn-met{display:grid;grid-template-columns:repeat(4,minmax(70px,1fr));gap:.3rem;text-align:right}
+.pn-met .l{font-size:.68rem;color:var(--app-muted)} .pn-met .n{font-weight:700;font-size:.95rem}
+.pn-met .x{font-size:.68rem;color:var(--app-text-2)}
+/* Detalle */
+.pn-det{border-top:1px solid var(--app-border);padding:.9rem 1rem 1rem}
+.pn-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;margin-bottom:.8rem}
+.pn-kpi{border:1px solid var(--app-border);border-radius:var(--radius-ctl);padding:.55rem .7rem;background:var(--app-bg)}
+.pn-kpi .l{font-size:.74rem;color:var(--app-text-2)} .pn-kpi .n{font-weight:700;font-size:1.2rem} .pn-kpi .s{font-size:.74rem;font-weight:700}
+.pn-graf{position:relative;height:150px;margin-bottom:.4rem}
+.up{color:var(--color-success-500)} .down{color:var(--color-critical-500)} .flat{color:var(--app-muted)}
+.pn-cat{border-radius:var(--radius-ctl);padding:.8rem .9rem;margin-top:.8rem;border:1px solid var(--app-border);background:var(--app-bg)}
+.pn-sem{display:flex;align-items:center;gap:.6rem;font-weight:800;font-size:1.05rem}
+.pn-sem .luz{width:.95rem;height:.95rem;border-radius:50%;flex:none}
+.luz.verde{background:var(--color-success-500)} .luz.rojo{background:var(--color-critical-500)}
+.luz.amarillo{background:var(--color-warning-500)} .luz.gris{background:var(--app-muted)}
+.pn-cat.verde{border-color:var(--color-success-500)} .pn-cat.rojo{border-color:var(--color-critical-500)} .pn-cat.amarillo{border-color:var(--color-warning-500)}
+.pn-vs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.6rem;margin-top:.7rem}
+.pn-motivos{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.6rem}
+.pn-motivos span{font-size:.75rem;border-radius:999px;padding:2px 9px;border:1px solid var(--app-border)}
+.pn-motivos .si{border-color:var(--color-success-500);color:var(--color-success-700)}
+.pn-motivos .no{border-color:var(--color-critical-400);color:var(--color-critical-700)}
+.pn-vacio{padding:1.6rem .5rem;text-align:center;color:var(--app-muted);border:1px dashed var(--app-border);border-radius:var(--radius-card)}
+.pn-error{padding:.8rem 1rem;border:1px solid var(--color-critical-400);border-radius:var(--radius-ctl);color:var(--color-critical-700);
+  background:var(--color-critical-100);font-size:.85rem}
+.pn-aviso{font-size:.76rem;color:var(--app-muted)}
+.esq{background:linear-gradient(90deg,var(--app-surface-2),var(--app-surface),var(--app-surface-2));background-size:200% 100%;
+  animation:esq 1.2s infinite linear;border-radius:var(--radius-card)}
+@keyframes esq{to{background-position:-200% 0}}
+@media (max-width:700px){
+  .pn-fila{grid-template-columns:56px minmax(0,1fr)}
+  .pn-fila img,.pn-fila .sinimg{width:56px;height:56px}
+  .pn-met{grid-column:1 / -1;text-align:left}
+  .pn-flecha{min-width:100%;flex-direction:row;gap:.4rem}
+  .pn-barra .form-select{flex:1 1 45%}
+}
+</style>
+
+<div class="page-header">
+  <div>
+    <h1><i class="bi bi-stars me-2 text-primary"></i>Publicaciones Nuevo</h1>
+    <div class="sub">Todas tus publicaciones con sus números, el embudo de conversión y, al abrir una, la plata que generó y cómo está en el catálogo.</div>
+  </div>
+  <div class="pn-act">
+    {% if cuentas|length > 1 %}
+    <select class="form-select form-select-sm" style="width:auto" onchange="location.href='/publicaciones-nuevo/'+encodeURIComponent(this.value)">
+      {% for c in cuentas %}<option value="{{ c }}" {{ 'selected' if c == alias }}>{{ c }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <span id="act"></span>
+    <button id="btn-act" class="btn btn-sm btn-outline-secondary" onclick="actualizar()"><i class="bi bi-arrow-clockwise"></i> Actualizar</button>
+  </div>
+</div>
+
+{% if not cuentas %}
+<div class="pn-vacio">No hay cuentas de Mercado Libre conectadas.</div>
+{% else %}
+<div class="pn-barra">
+  <input id="f-q" class="form-control form-control-sm buscar" placeholder="Buscar por título o MLA…" oninput="buscarLuego()">
+  <select id="f-estado" class="form-select form-select-sm" onchange="recargar()">
+    <option value="activas">Activas</option><option value="pausadas">Pausadas</option><option value="todas">Todas</option>
+  </select>
+  <select id="f-tipo" class="form-select form-select-sm" onchange="recargar()">
+    <option value="todas">Catálogo y tradicionales</option><option value="catalogo">Solo catálogo</option><option value="tradicional">Solo tradicionales</option>
+  </select>
+  <select id="f-orden" class="form-select form-select-sm" onchange="recargar()">
+    <option value="ventas">Más ventas</option><option value="visitas">Más visitas</option>
+    <option value="ingresos">Más ingresos</option><option value="conversion">Mayor conversión</option>
+  </select>
+  <select id="f-dias" class="form-select form-select-sm" onchange="recargar()">
+    <option value="7">Últimos 7 días</option><option value="30" selected>Últimos 30 días</option>
+    <option value="60">Últimos 60 días</option><option value="90">Últimos 90 días</option>
+  </select>
+</div>
+
+<div id="embudo"><div class="esq" style="height:120px;margin-bottom:1rem"></div></div>
+<div id="cuenta" class="pn-aviso mb-2"></div>
+<div id="lista" class="pn-lista">{% for i in range(5) %}<div class="esq" style="height:92px"></div>{% endfor %}</div>
+<div id="mas" class="text-center my-3"></div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const ALIAS = {{ alias|tojson }};
+let PAG = 1, PAGINAS = 1, FILAS = [], ABIERTA = null, GRAF = null, T_BUSCAR = null, PEDIDO = 0;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => n == null ? '—' : '$' + Math.round(n).toLocaleString('es-AR');
+const num = n => n == null ? '—' : Math.round(n).toLocaleString('es-AR');
+const pct = (n, d = 1) => n == null ? '—' : n.toLocaleString('es-AR', {minimumFractionDigits: d, maximumFractionDigits: d}) + ' %';
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const filtros = () => ({alias: ALIAS, dias: $('f-dias').value, estado: $('f-estado').value,
+                        tipo: $('f-tipo').value, orden: $('f-orden').value, q: $('f-q').value.trim()});
+const qs = o => new URLSearchParams(o).toString();
+
+async function pedir(url, opts) {
+  try { const r = await fetch(url, opts); const j = await r.json(); return j; }
+  catch (e) { return {ok: false, error: 'Sin conexión con el servidor'}; }
+}
+const errorHtml = (txt, fn) => `<div class="pn-error">${esc(txt)} <button class="btn btn-sm btn-link p-0 ms-2" onclick="${fn}">Reintentar</button></div>`;
+const cambio = c => c == null ? '<span class="flat">sin base para comparar</span>'
+  : `<span class="${c > 0.5 ? 'up' : c < -0.5 ? 'down' : 'flat'}">${c > 0.5 ? '↑' : c < -0.5 ? '↓' : '='} ${pct(Math.abs(c))} vs período anterior</span>`;
+
+function buscarLuego() { clearTimeout(T_BUSCAR); T_BUSCAR = setTimeout(recargar, 300); }
+function recargar() { PAG = 1; cargar(false); }
+
+async function cargar(agregar) {
+  const id = ++PEDIDO;
+  if (!agregar) {
+    cerrarDetalle();
+    $('lista').style.opacity = .5;
+    if (!FILAS.length) $('lista').innerHTML = '<div class="pn-aviso">Leyendo publicaciones de Mercado Libre… la primera vez puede tardar un minuto.</div>' + '<div class="esq" style="height:92px"></div>'.repeat(4);
+  }
+  $('mas').innerHTML = agregar ? '<span class="spinner-border spinner-border-sm"></span>' : '';
+  const j = await pedir('/publicaciones-nuevo/api/listado?' + qs({...filtros(), pagina: PAG}));
+  if (id !== PEDIDO) return;                       // llegó una respuesta vieja
+  $('lista').style.opacity = 1;
+  if (!j.ok) {
+    $('mas').innerHTML = '';
+    (agregar ? $('mas') : $('lista')).innerHTML = errorHtml(j.error || 'No se pudieron leer las publicaciones', agregar ? 'cargar(true)' : 'recargar()');
+    if (!agregar) $('embudo').innerHTML = '';
+    return;
+  }
+  PAGINAS = j.paginas;
+  FILAS = agregar ? FILAS.concat(j.filas) : j.filas;
+  $('act').textContent = 'Actualizado ' + new Date(j.actualizado).toLocaleString('es-AR', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+  if (!agregar) pintarEmbudo(j);
+  $('cuenta').textContent = `${num(j.total)} publicaciones` + (j.total !== j.total_cuenta ? ` de ${num(j.total_cuenta)}` : '')
+    + ` · del ${fecha(j.desde)} al ${fecha(j.hasta)}`
+    + (j.preguntas_completo ? '' : ' · preguntas: no se pudieron leer todas');
+  pintarLista();
+  $('mas').innerHTML = PAG < PAGINAS
+    ? `<button class="btn btn-sm btn-outline-secondary" onclick="PAG++;cargar(true)">Ver más (${num(j.total - FILAS.length)} restantes)</button>` : '';
+}
+const fecha = iso => new Date(iso + 'T12:00:00').toLocaleDateString('es-AR', {day: 'numeric', month: 'short'});
+
+function pintarEmbudo(j) {
+  const e = j.embudo;
+  const ads = e.impresiones != null;
+  $('embudo').innerHTML = `<div class="pn-emb">
+    <div class="d-flex justify-content-between flex-wrap gap-2 mb-2"><b><i class="bi bi-funnel me-1"></i>Embudo de conversión</b>
+      <span class="pn-aviso">de las ${num(j.total)} publicaciones filtradas</span></div>
+    <div class="pasos">
+      <div class="pn-paso"><div class="l">Impresiones de publicidad</div><div class="n">${ads ? num(e.impresiones) : '—'}</div>
+        <div class="s">${ads ? `${num(e.con_ads)} con anuncio · ${num(e.clics)} clics` : j.hay_ads ? 'ninguna tiene anuncio' : 'la cuenta no tiene Product Ads'}</div></div>
+      <div class="pn-flecha"><b>${pct(e.ctr, 2)}</b>de las impresiones hace clic</div>
+      <div class="pn-paso"><div class="l">Visitas</div><div class="n">${num(e.visitas)}</div><div class="s">publicidad + orgánicas</div></div>
+      <div class="pn-flecha"><b>${pct(e.conversion, 2)}</b>de las visitas compran</div>
+      <div class="pn-paso"><div class="l">Ventas</div><div class="n">${num(e.unidades)}</div><div class="s">${num(e.pedidos)} pedidos</div></div>
+    </div>
+    ${e.oportunidades ? `<div class="opor"><i class="bi bi-lightbulb"></i> ${e.oportunidades} ${e.oportunidades === 1 ? 'publicación tiene' : 'publicaciones tienen'} muchas visitas y pocas ventas: están marcadas como "Oportunidad".</div>` : ''}
+    <div class="nota">Mercado Libre solo informa las impresiones de los anuncios; las de la búsqueda normal no están disponibles por API.</div>
+  </div>`;
+}
+
+function pintarLista() {
+  if (!FILAS.length) {
+    $('lista').innerHTML = `<div class="pn-vacio">${$('f-q').value.trim() ? 'Ninguna publicación coincide con la búsqueda.' : 'No hay publicaciones con estos filtros.'}</div>`;
+    return;
+  }
+  $('lista').innerHTML = FILAS.map((f, i) => `
+    <div class="pn-pub ${f.oportunidad ? 'op' : ''}" id="pub-${i}">
+      <button class="pn-fila" onclick="abrir(${i})" aria-expanded="false">
+        ${f.imagen ? `<img src="${esc(f.imagen)}" alt="" loading="lazy">` : '<div class="sinimg"><i class="bi bi-image"></i></div>'}
+        <div style="min-width:0">
+          <div class="tit">${esc(f.titulo)}</div>
+          <div class="meta">
+            ${f.catalogo ? '<span class="chip cat">Catálogo</span>' : ''}
+            ${f.estado === 'paused' ? '<span class="chip pau">Pausada</span>' : ''}
+            ${f.oportunidad ? '<span class="chip op">Oportunidad</span>' : ''}
+            <span class="precio">${money(f.precio)}</span>
+            <span>Stock ${num(f.stock)}</span>
+            <span>${esc(f.item_id)}</span>
+          </div>
+        </div>
+        <div class="pn-met">
+          <div><div class="l">Impresiones</div><div class="n">${num(f.impresiones)}</div><div class="x">${f.impresiones == null ? 'sin anuncio' : 'publicidad'}</div></div>
+          <div><div class="l">Visitas</div><div class="n">${num(f.visitas)}</div><div class="x">${f.conversion == null ? '&nbsp;' : pct(f.conversion) + ' compra'}</div></div>
+          <div><div class="l">Ventas</div><div class="n">${num(f.ventas)}</div><div class="x">${money(f.ingresos)}</div></div>
+          <div><div class="l">Preguntas</div><div class="n">${num(f.preguntas)}</div><div class="x">&nbsp;</div></div>
+        </div>
+      </button>
+      <div class="pn-det" id="det-${i}" hidden></div>
+    </div>`).join('');
+}
+
+function cerrarDetalle() {
+  if (GRAF) { GRAF.destroy(); GRAF = null; }
+  if (ABIERTA != null && $('det-' + ABIERTA)) {
+    $('det-' + ABIERTA).hidden = true; $('det-' + ABIERTA).innerHTML = '';
+    $('pub-' + ABIERTA).classList.remove('abierta');
+    $('pub-' + ABIERTA).querySelector('.pn-fila').setAttribute('aria-expanded', 'false');
+  }
+  ABIERTA = null;
+}
+
+async function abrir(i) {
+  const misma = ABIERTA === i;
+  cerrarDetalle();
+  if (misma) return;
+  ABIERTA = i;
+  const f = FILAS[i], box = $('det-' + i);
+  $('pub-' + i).classList.add('abierta');
+  $('pub-' + i).querySelector('.pn-fila').setAttribute('aria-expanded', 'true');
+  box.hidden = false;
+  box.innerHTML = '<div class="esq" style="height:180px"></div>';
+  const j = await pedir('/publicaciones-nuevo/api/detalle?' + qs({alias: ALIAS, dias: $('f-dias').value, item_id: f.item_id}));
+  if (ABIERTA !== i) return;
+  if (!j.ok) { box.innerHTML = errorHtml(j.error || 'No se pudo leer el detalle', `ABIERTA=null;abrir(${i})`); return; }
+  const d = $('f-dias').value;
+  box.innerHTML = `
+    <div class="pn-kpis">
+      <div class="pn-kpi"><div class="l">Dinero generado (${d} días)</div><div class="n">${money(j.ingresos)}</div><div class="s">${cambio(j.cambio_ingresos)}</div></div>
+      <div class="pn-kpi"><div class="l">Unidades vendidas</div><div class="n">${num(j.unidades)}</div><div class="s">${cambio(j.cambio_unidades)}</div></div>
+      <div class="pn-kpi"><div class="l">Precio promedio cobrado</div><div class="n">${money(j.precio_promedio)}</div><div class="s flat">${num(j.pedidos)} pedidos</div></div>
+      <div class="pn-kpi"><div class="l">Ganancia neta</div><div class="n">${j.ganancia == null ? '—' : money(j.ganancia)}</div>
+        <div class="s flat">${j.ganancia == null ? 'falta cargar el costo del producto' : 'margen ' + pct(j.margen_pct) + ' · descuenta comisión, envío y costo'}</div></div>
+    </div>
+    <div class="pn-aviso mb-1">Ventas por día (de las órdenes reales, al precio cobrado)</div>
+    <div class="pn-graf"><canvas id="graf"></canvas></div>
+    ${j.catalogo ? catalogoHtml(j.catalogo) : ''}
+    <div class="mt-2"><a href="${esc(f.permalink)}" target="_blank" rel="noopener" class="pn-aviso">Ver en Mercado Libre <i class="bi bi-box-arrow-up-right"></i></a></div>`;
+  dibujar(j.serie);
+}
+
+function catalogoHtml(c) {
+  const r = c.rival;
+  const motivos = (c.motivos || []).map(m => `<span class="${m.tenes ? 'si' : 'no'}">${m.tenes ? '✓' : '✗'} ${esc(m.nombre)}</span>`).join('');
+  return `<div class="pn-cat ${esc(c.color)}">
+    <div class="pn-sem"><span class="luz ${esc(c.color)}"></span>${esc(c.texto)}</div>
+    ${c.competidores ? `<div class="pn-aviso mt-1">${num(c.competidores)} vendedores en esta ficha de catálogo</div>` : ''}
+    <div class="pn-vs">
+      <div class="pn-kpi"><div class="l">Tu precio</div><div class="n">${money(c.mi_precio)}</div></div>
+      ${r ? `<div class="pn-kpi"><div class="l">Gana ${esc(r.apodo || r.item_id)}</div><div class="n">${money(r.precio)}</div>
+        <div class="s flat">${[r.full ? 'Full' : '', r.envio_gratis ? 'envío gratis' : '', r.vendidos != null ? num(r.vendidos) + ' vendidos' : ''].filter(Boolean).join(' · ') || esc(r.item_id)}</div></div>` : ''}
+      ${c.precio_para_ganar != null && c.color !== 'verde' ? `<div class="pn-kpi"><div class="l">Precio para ganar</div><div class="n">${money(c.precio_para_ganar)}</div>
+        <div class="s ${c.hay_que_bajar ? 'down' : 'flat'}">${c.hay_que_bajar ? 'bajar ' + money(c.hay_que_bajar) : 'el precio no es el problema'}</div></div>` : ''}
+    </div>
+    ${motivos ? `<div class="pn-aviso mt-2">Lo que suma para ganar (✓ lo tenés, ✗ te falta):</div><div class="pn-motivos">${motivos}</div>` : ''}
+    ${(c.razones || []).length ? `<ul class="mt-2 mb-0" style="font-size:.82rem">${c.razones.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+  </div>`;
+}
+
+function dibujar(serie) {
+  const ctx = $('graf'); if (!ctx || !window.Chart) return;
+  GRAF = new Chart(ctx, {
+    type: 'bar',
+    data: {labels: serie.map(x => fecha(x.fecha)),
+           datasets: [{data: serie.map(x => x.unidades), backgroundColor: css('--brand') || '#3483fa', borderRadius: 3}]},
+    options: {responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: {legend: {display: false}, tooltip: {callbacks: {
+        label: c => `${num(c.raw)} unidades · ${money(serie[c.dataIndex].ingresos)}`}}},
+      scales: {x: {grid: {display: false}, ticks: {maxTicksLimit: 8, color: css('--app-muted')}},
+               y: {beginAtZero: true, ticks: {precision: 0, color: css('--app-muted')}, grid: {color: css('--app-border')}}}}
+  });
+}
+
+async function actualizar() {
+  const b = $('btn-act');
+  b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Actualizando…';
+  const j = await pedir('/publicaciones-nuevo/api/actualizar', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                                                               body: qs({alias: ALIAS, dias: $('f-dias').value})});
+  b.disabled = false; b.innerHTML = '<i class="bi bi-arrow-clockwise"></i> Actualizar';
+  if (!j.ok) { $('act').innerHTML = `<span class="down">${esc(j.error || 'No se pudo actualizar')}</span>`; return; }
+  recargar();
+}
+
+if (ALIAS) cargar(false);
+</script>
+{% endblock %}

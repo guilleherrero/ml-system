@@ -20794,6 +20794,12 @@ try:
 except Exception as _e:
     print(f'[calculadora] ERROR registrando las rutas: {_e}')
 
+try:
+    from web.publicaciones_nuevo_routes import bp as _bp_publicaciones_nuevo
+    app.register_blueprint(_bp_publicaciones_nuevo)
+except Exception as _e:
+    print(f'[publicaciones_nuevo] ERROR registrando las rutas: {_e}')
+
 # Start scheduler on every worker — keep workers=1 in Procfile to avoid duplicate runs
 _app_scheduler = _start_scheduler()
 

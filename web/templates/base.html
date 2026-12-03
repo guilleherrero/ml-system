@@ -184,6 +184,7 @@
      ('Inicio', '/', 'bi-house', p == '/', ''),
   ]),
   ('Publicaciones', 'bi-grid-1x2', [
+     ('Publicaciones Nuevo', '/publicaciones-nuevo/' ~ ca, 'bi-stars', p.startswith('/publicaciones-nuevo'), ''),
      ('Mis publicaciones', '/stock/' ~ ca, 'bi-grid-1x2', p.startswith('/stock/'), ''),
      ('Ventas por producto', '/ventas/' ~ ca, 'bi-bar-chart-line', p.startswith('/ventas/'), ''),
      ('Historial de ventas', '/historial-ventas', 'bi-graph-down-arrow', p.startswith('/historial-ventas'), ''),
