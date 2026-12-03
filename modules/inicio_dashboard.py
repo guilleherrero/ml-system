@@ -29,7 +29,7 @@ from datetime import date, datetime, timedelta, timezone
 from core.db_storage import db_load, db_save
 
 AR = timezone(timedelta(hours=-3))
-PERIODOS = (30, 60, 90)
+PERIODOS = (1, 7, 15, 30, 60, 90)   # 1 = hoy
 CRITERIOS = ('ingresos', 'unidades', 'margen')
 TOP = 5
 RESUELTOS_PATH = 'data/inicio_resueltos.json'
@@ -41,13 +41,24 @@ def hoy_ar() -> date:
 
 
 def periodo(dias: int, hoy: date | None = None) -> dict:
-    """30 días = del mismo día del mes pasado a hoy (ambos incluidos). El
+    """30 días = del mismo día del mes pasado a hoy (ambos incluidos); 7 = del
+    mismo día de la semana pasada a hoy. 1 = solo hoy, contra ayer. El
     anterior tiene la misma duración y termina el día antes."""
     hoy = hoy or hoy_ar()
-    desde = hoy - timedelta(days=dias)
+    largo = 0 if dias == 1 else dias          # días antes de hoy que entran
+    desde = hoy - timedelta(days=largo)
     hasta_ant = desde - timedelta(days=1)
     return {'desde': desde, 'hasta': hoy,
-            'desde_ant': hasta_ant - timedelta(days=dias), 'hasta_ant': hasta_ant}
+            'desde_ant': hasta_ant - timedelta(days=largo), 'hasta_ant': hasta_ant}
+
+
+def _por_hora(per: dict) -> bool:
+    """Un solo día: el gráfico va por hora."""
+    return per['desde'] == per['hasta']
+
+
+def _horas() -> list[str]:
+    return [f'{h:02d}' for h in range(24)]
 
 
 def _dias(desde: date, hasta: date) -> list[str]:
@@ -79,7 +90,7 @@ def leer_ventas(desde: date, hasta: date, alias: str | None = None) -> list[dict
                      Movimiento.fecha >= d0, Movimiento.fecha <= d1))
         if alias:
             q = q.filter(Movimiento.cuenta_alias == alias)
-        return [{'fecha': f.date().isoformat(), 'alias': a, 'item_id': i or '',
+        return [{'fecha': f.date().isoformat(), 'hora': f'{f.hour:02d}', 'alias': a, 'item_id': i or '',
                  'order_id': o, 'monto': float(m or 0), 'cantidad': int(c or 1),
                  'titulo': t or ''}
                 for f, a, i, o, m, c, t in q.all()]
@@ -114,14 +125,17 @@ def metricas(ventas: list[dict], ventas_ant: list[dict], per: dict,
     kpis = {k: {'valor': act[k], 'anterior': ant[k], 'cambio': _cambio(act[k], ant[k])}
             for k in ('unidades', 'ingresos', 'pedidos', 'ticket', 'conversion')}
 
-    por_dia = defaultdict(list)
+    # Un día: un punto por hora (ML da las visitas por día, así que la
+    # conversión por hora queda vacía; la del día está en la tarjeta).
+    hora = _por_hora(per)
+    grupos = defaultdict(list)
     for v in ventas:
-        por_dia[v['fecha']].append(v)
+        grupos[v.get('hora', '00') if hora else v['fecha']].append(v)
     serie = []
-    for d in dias:
-        t = _totales(por_dia.get(d, []), (visitas_dia or {}).get(d) if visitas_dia else None)
+    for d in (_horas() if hora else dias):
+        t = _totales(grupos.get(d, []), None if hora else ((visitas_dia or {}).get(d) if visitas_dia else None))
         serie.append({'fecha': d, **{k: t[k] for k in ('unidades', 'ingresos', 'pedidos', 'ticket', 'conversion')}})
-    return {'kpis': kpis, 'serie': serie, 'hay_anterior': bool(ventas_ant),
+    return {'kpis': kpis, 'serie': serie, 'por_hora': hora, 'hay_anterior': bool(ventas_ant),
             'desde': per['desde'].isoformat(), 'hasta': per['hasta'].isoformat(),
             'desde_ant': per['desde_ant'].isoformat(), 'hasta_ant': per['hasta_ant'].isoformat()}
 
@@ -136,11 +150,13 @@ def agrupar_productos(ventas: list[dict]) -> dict:
             continue
         p = out.setdefault((v['alias'], v['item_id']), {
             'alias': v['alias'], 'item_id': v['item_id'], 'titulo': v['titulo'],
-            'ingresos': 0.0, 'unidades': 0, 'pedidos': set(), 'por_dia': defaultdict(float)})
+            'ingresos': 0.0, 'unidades': 0, 'pedidos': set(), 'por_dia': defaultdict(float),
+            'por_hora': defaultdict(float)})
         p['ingresos'] += v['monto']
         p['unidades'] += v['cantidad']
         p['pedidos'].add(v['order_id'])
         p['por_dia'][v['fecha']] += v['monto']
+        p['por_hora'][v.get('hora', '00')] += v['monto']
     for p in out.values():
         p['pedidos'] = len(p['pedidos'])
     return out
@@ -231,7 +247,9 @@ def detalle_producto(alias: str, item_id: str, productos: dict, productos_ant: d
         'conversion_cambio': _cambio(conv, conv_ant) if conv is not None and conv_ant else None,
         'margen_pct': m.get('margen'), 'ganancia': m.get('ganancia'), 'sin_costo': m.get('sin_costo', True),
         'reseñas': reseñas or None,
-        'serie': [{'fecha': x, 'ingresos': p['por_dia'].get(x, 0.0)} for x in _dias(per['desde'], per['hasta'])],
+        'serie': ([{'fecha': x, 'ingresos': p['por_hora'].get(x, 0.0)} for x in _horas()] if _por_hora(per) else
+                  [{'fecha': x, 'ingresos': p['por_dia'].get(x, 0.0)} for x in _dias(per['desde'], per['hasta'])]),
+        'por_hora': _por_hora(per),
     }
     d['resumen'] = resumen_producto(d)
     return d

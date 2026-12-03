@@ -24,10 +24,6 @@
   padding-bottom:.45rem;border-bottom:1px solid var(--app-text)}
 .in-sec h2{font-size:1.05rem;font-weight:700;margin:0;display:flex;align-items:center;gap:.45rem}
 .in-sec .cnt{background:var(--app-text);color:var(--app-bg);border-radius:999px;font-size:.75rem;padding:1px 9px;font-weight:700}
-.in-seg{display:inline-flex;border:1px solid var(--app-border);border-radius:var(--radius-ctl);overflow:hidden}
-.in-seg button{border:0;background:var(--app-surface);color:var(--app-text-2);padding:.3rem .8rem;font-size:.8rem;font-weight:600}
-.in-seg button+button{border-left:1px solid var(--app-border)}
-.in-seg button.on{background:var(--app-text);color:var(--app-bg)}
 .in-ctl{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .in-ctl select{width:auto;font-size:.8rem}
 /* ── KPIs ── */
@@ -122,11 +118,15 @@
   <h2><i class="bi bi-graph-up"></i>Métricas</h2>
   <div class="in-ctl">
     <span id="rango" class="in-aviso" style="margin:0"></span>
-    <div class="in-seg" role="group" aria-label="Período">
-      <button data-d="30" class="on" onclick="setDias(30)">30 días</button>
-      <button data-d="60" onclick="setDias(60)">60 días</button>
-      <button data-d="90" onclick="setDias(90)">90 días</button>
-    </div>
+    <label for="f-dias" class="visually-hidden">Período</label>
+    <select id="f-dias" class="form-select form-select-sm" onchange="setDias(+this.value)">
+      <option value="1">Diario (hoy)</option>
+      <option value="7">Semanal (7 días)</option>
+      <option value="15">Quincenal (15 días)</option>
+      <option value="30" selected>Mensual (30 días)</option>
+      <option value="60">60 días</option>
+      <option value="90">90 días</option>
+    </select>
   </div>
 </div>
 <div id="kpis" class="in-kpis">{% for i in range(5) %}<div class="esq" style="height:92px"></div>{% endfor %}</div>
@@ -229,9 +229,13 @@ const KPIS = [
   {k: 'ticket', l: 'Ticket promedio', f: money},
   {k: 'conversion', l: 'Conversión', f: v => pct(v)},
 ];
+// Cómo se nombra el período y contra qué se compara
+const NOMBRE_PER = () => DIAS === 1 ? 'hoy' : `${DIAS} días`;
+const VS_PER = () => DIAS === 1 ? 'vs ayer' : `vs ${DIAS} días anteriores`;
+const etiqueta = (f, porHora) => porHora ? f + ' h' : new Date(f + 'T12:00:00').toLocaleDateString('es-AR', {day: 'numeric', month: 'short'});
 function setDias(d) {
   DIAS = d;
-  document.querySelectorAll('.in-seg button').forEach(b => b.classList.toggle('on', +b.dataset.d === d));
+  $('f-dias').value = String(d);
   cargarMetricas(); cargarProductos();
 }
 async function cargarMetricas() {
@@ -243,19 +247,20 @@ async function cargarMetricas() {
   if (!j.ok) { $('kpis').innerHTML = errorHtml(j.error || 'No se pudieron leer las métricas', 'cargarMetricas'); return; }
   MET = j;
   const f = iso => new Date(iso + 'T12:00:00').toLocaleDateString('es-AR', {day: 'numeric', month: 'short'});
-  $('rango').textContent = `${f(j.desde)} – ${f(j.hasta)}`;
+  $('rango').textContent = j.desde === j.hasta ? f(j.desde) : `${f(j.desde)} – ${f(j.hasta)}`;
   $('kpis').innerHTML = KPIS.map(x => {
     const m = j.kpis[x.k], c = m.cambio;
     const cl = c == null ? 'flat' : c > 0.5 ? 'up' : c < -0.5 ? 'down' : 'flat';
     const ic = cl === 'up' ? 'bi-arrow-up-right' : cl === 'down' ? 'bi-arrow-down-right' : 'bi-dash';
     const txt = c == null ? (x.k === 'conversion' && j.sin_visitas ? 'sin datos de visitas' : 'sin período anterior para comparar')
-      : `<i class="bi ${ic}"></i> ${pct(Math.abs(c), 1).replace(' %', '%')} vs ${DIAS} días anteriores`;
+      : `<i class="bi ${ic}"></i> ${pct(Math.abs(c), 1).replace(' %', '%')} ${VS_PER()}`;
     return `<div class="in-kpi ${METRICA === x.k ? 'on' : ''}" role="button" tabindex="0" onclick="setMetrica('${x.k}')"
       onkeydown="if(event.key==='Enter')setMetrica('${x.k}')" title="Período anterior: ${esc(x.f(m.anterior))}">
       <div class="l">${x.l}</div><div class="n">${x.f(m.valor)}</div><div class="c ${cl}">${txt}</div></div>`;
   }).join('');
   const avisos = [];
-  if (!j.hay_anterior) avisos.push(`No hay ventas guardadas del período anterior (${f(j.desde_ant)} – ${f(j.hasta_ant)}): el % de cambio no se puede calcular.`);
+  if (!j.hay_anterior) avisos.push(`No hay ventas guardadas del período anterior (${j.desde_ant === j.hasta_ant ? f(j.desde_ant) : f(j.desde_ant) + ' – ' + f(j.hasta_ant)}): el % de cambio no se puede calcular.`);
+  if (j.por_hora) avisos.push('Gráfico por hora; la conversión por hora no existe (ML da las visitas por día).');
   if (j.sin_visitas) avisos.push('MercadoLibre no devolvió las visitas: la conversión queda sin dato.');
   avisos.push('Ventas del libro de Contabilidad (sin canceladas). Conversión = pedidos / visitas.');
   $('met-aviso').textContent = avisos.join(' ');
@@ -269,14 +274,14 @@ function setMetrica(k) {
 function pintarGrafico() {
   if (!MET || typeof Chart === 'undefined') return;
   const x = KPIS.find(k => k.k === METRICA);
-  $('graf-tit').textContent = `${x.l} por día`;
+  $('graf-tit').textContent = `${x.l} por ${MET.por_hora ? 'hora' : 'día'}`;
   const datos = MET.serie.map(d => d[METRICA]);
-  const labels = MET.serie.map(d => new Date(d.fecha + 'T12:00:00').toLocaleDateString('es-AR', {day: 'numeric', month: 'short'}));
+  const labels = MET.serie.map(d => etiqueta(d.fecha, MET.por_hora));
   const color = css('--color-info-500') || '#3b82f6', txt = css('--app-text-2') || '#666', grid = css('--app-border') || '#ddd';
   if (GRAF) GRAF.destroy();
   GRAF = new Chart($('graf'), {
     type: 'line',
-    data: {labels, datasets: [{data: datos, borderColor: color, backgroundColor: color + '22', fill: true, tension: .3,
+    data: {labels, datasets: [{data: datos, borderColor: color, backgroundColor: color + '22', fill: true, tension: .3, cubicInterpolationMode: 'monotone',
       pointRadius: DIAS > 30 ? 0 : 2, pointHoverRadius: 4, borderWidth: 2, spanGaps: true}]},
     options: {responsive: true, maintainAspectRatio: false, interaction: {mode: 'index', intersect: false},
       plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => x.f(c.parsed.y)}}},
@@ -324,7 +329,7 @@ async function verProducto(alias, item) {
   $('dt-body').innerHTML = `
     <div class="dt-res">${esc(p.resumen)}</div>
     <div class="dt-grid">
-      <div class="dt-box"><div class="l">Ingresos (${DIAS} días)</div><div class="n">${money(p.ingresos)}</div><div class="s">${tend(p.tendencia_ingresos, p.ingresos_ant)}</div></div>
+      <div class="dt-box"><div class="l">Ingresos (${NOMBRE_PER()})</div><div class="n">${money(p.ingresos)}</div><div class="s">${tend(p.tendencia_ingresos, p.ingresos_ant)}</div></div>
       <div class="dt-box"><div class="l">Unidades</div><div class="n">${num(p.unidades)}</div><div class="s">${tend(p.tendencia_unidades, p.unidades_ant)}</div></div>
       <div class="dt-box"><div class="l">Contra el promedio del catálogo</div><div class="n">${vsProm}</div>
         <div class="s flat">promedio ${money(p.promedio_ingresos)} entre ${p.productos_con_ventas} productos con ventas</div></div>
@@ -335,14 +340,14 @@ async function verProducto(alias, item) {
       <div class="dt-box"><div class="l">Opiniones</div><div class="n">${rev ? '★ ' + rev.promedio.toLocaleString('es-AR', {maximumFractionDigits: 1}) : '—'}</div>
         <div class="s flat">${rev ? rev.cantidad + ' opiniones' : 'todavía sin opiniones'}</div></div>
     </div>
-    <div class="in-aviso" style="margin:0 0 .3rem">Ingresos por día</div>
+    <div class="in-aviso" style="margin:0 0 .3rem">Ingresos por ${p.por_hora ? 'hora' : 'día'}</div>
     <div class="dt-lienzo"><canvas id="dt-graf"></canvas></div>
     <a class="btn btn-sm btn-primary" href="/publicacion/${enc(p.alias)}/${enc(p.item_id)}">Ver ficha completa</a>`;
   if (DT_GRAF) DT_GRAF.destroy();
   const color = css('--color-info-500') || '#3b82f6';
   DT_GRAF = new Chart($('dt-graf'), {type: 'line',
-    data: {labels: p.serie.map(d => d.fecha.slice(8) + '/' + d.fecha.slice(5, 7)), datasets: [{data: p.serie.map(d => d.ingresos),
-      borderColor: color, backgroundColor: color + '22', fill: true, tension: .3, pointRadius: 0, borderWidth: 2}]},
+    data: {labels: p.serie.map(d => p.por_hora ? d.fecha + ' h' : d.fecha.slice(8) + '/' + d.fecha.slice(5, 7)), datasets: [{data: p.serie.map(d => d.ingresos),
+      borderColor: color, backgroundColor: color + '22', fill: true, tension: .3, cubicInterpolationMode: 'monotone', pointRadius: 0, borderWidth: 2}]},
     options: {responsive: true, maintainAspectRatio: false, plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => money(c.parsed.y)}}},
       scales: {x: {ticks: {maxTicksLimit: 6, maxRotation: 0, color: css('--app-text-2')}, grid: {display: false}},
                y: {beginAtZero: true, ticks: {display: false}, grid: {color: css('--app-border')}}}}});

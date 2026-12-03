@@ -54,6 +54,30 @@ def test_periodo_30_dias_va_del_mismo_dia_del_mes_pasado_a_hoy():
     assert (p['hasta_ant'] - p['desde_ant']) == (p['hasta'] - p['desde'])
 
 
+def test_periodo_hoy_semanal_y_quincenal():
+    h = ini.periodo(1, date(2026, 12, 3))
+    assert h['desde'] == h['hasta'] == date(2026, 12, 3)
+    assert h['desde_ant'] == h['hasta_ant'] == date(2026, 12, 2)     # hoy contra ayer
+    s = ini.periodo(7, date(2026, 12, 3))
+    assert s['desde'] == date(2026, 11, 26) and s['hasta_ant'] == date(2026, 11, 25)
+    q = ini.periodo(15, date(2026, 12, 3))
+    assert q['desde'] == date(2026, 11, 18)
+    assert ini.PERIODOS == (1, 7, 15, 30, 60, 90)
+
+
+def test_hoy_grafica_por_hora():
+    per = ini.periodo(1, date(2026, 12, 3))
+    hoy = [{**_v('2026-12-03', 1000, 'o1'), 'hora': '09'}, {**_v('2026-12-03', 500, 'o2'), 'hora': '09'},
+           {**_v('2026-12-03', 700, 'o3'), 'hora': '21'}]
+    m = ini.metricas(hoy, [_v('2026-12-02', 1100, 'o0')], per, {'2026-12-03': 110, '2026-12-02': 100}, None)
+    assert m['por_hora'] and len(m['serie']) == 24
+    assert m['serie'][9]['ingresos'] == 1500 and m['serie'][9]['pedidos'] == 2 and m['serie'][21]['ingresos'] == 700
+    assert m['serie'][9]['conversion'] is None                      # ML no da visitas por hora
+    assert m['kpis']['ingresos']['cambio'] == 100                   # 2200 contra 1100 de ayer
+    d = ini.detalle_producto('Novara', 'MLA1', ini.agrupar_productos(hoy), {}, per)
+    assert d['por_hora'] and d['serie'][9]['ingresos'] == 1500
+
+
 def test_kpis_y_cambio_contra_el_anterior():
     per = ini.periodo(30, date(2026, 12, 3))
     act = [_v('2026-11-10', 1000, 'o1', cant=2), _v('2026-11-10', 500, 'o1', item='MLA2'), _v('2026-12-01', 1500, 'o2')]
