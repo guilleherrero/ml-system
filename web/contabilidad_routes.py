@@ -127,7 +127,9 @@ def _rango_pedido():
 
 
 def _ctx_base():
+    from modules import contabilidad_productos as cp
     return {
+        'objetivo': float(cp.objetivo_guardado() * 100),
         'accounts': _accounts(),
         'cuentas_libro': cont.listar_cuentas(),
         'rubros': cont.listar_rubros(),
@@ -610,6 +612,33 @@ def _items_snapshot(alias: str) -> dict:
         return {str(it['id']): it for it in (snap.get('items') or []) if it.get('id')}
     except Exception:
         return {}
+
+
+@bp.route('/stock')
+def stock_valorizado():
+    from modules import contabilidad_stock as cs
+    cuenta = request.args.get('cuenta') or None
+    items, fechas = [], []
+    for al in ([cuenta] if cuenta else cont.listar_cuentas()):
+        it = _items_snapshot(al)
+        items += list(it.values())
+        if it:
+            fechas.append(_snapshot_fecha(al))
+    return render_template('contabilidad_stock.html', v=cs.valorizar(items),
+                           fecha=min((f for f in fechas if f), default=''),
+                           cuenta_sel=cuenta or '', **_ctx_base())
+
+
+def _snapshot_fecha(alias: str) -> str:
+    try:
+        import os
+        from core.db_storage import db_load
+        seguro = str(alias).replace(' ', '_').replace('/', '-')
+        ruta = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            'data', f'stock_{seguro}.json')
+        return (db_load(ruta) or {}).get('fecha') or ''
+    except Exception:
+        return ''
 
 
 def _margen_calculadora(alias: str) -> dict:

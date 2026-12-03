@@ -19,6 +19,8 @@
        class="{{ 'on' if activa == 'productos' else '' }}">Por producto</a>
     <a href="{{ url_for('contabilidad.diagnostico') }}"
        class="{{ 'on' if activa == 'diagnostico' else '' }}">Diagnóstico</a>
+    <a href="{{ url_for('contabilidad.stock_valorizado') }}"
+       class="{{ 'on' if activa == 'stock' else '' }}">Stock valorizado</a>
     <a href="{{ url_for('contabilidad.movimientos') }}"
        class="{{ 'on' if activa == 'libro' else '' }}">Libro</a>
     <a href="{{ url_for('contabilidad.pendientes') }}"

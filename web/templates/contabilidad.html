@@ -90,10 +90,14 @@
       <div class="num">{{ resumen.totales.resultado | pesos }}</div>
       <div class="cont-sub mt-2">
         {{ desde | fecha_corta }} al {{ hasta | fecha_corta }}
-        {% if resumen.margen_pct is not none %}
-        · margen {{ '%.1f'|format(resumen.margen_pct) }}% sobre ventas de producto
-        {% endif %}
       </div>
+      {% if resumen.margen_pct is not none %}
+      <div class="mt-2" title="Ganancia ÷ ventas de producto">
+        <span class="cont-sub">Margen</span>
+        <strong style="font-size:var(--text-h3);color:var(--color-{{ 'success' if resumen.margen_pct >= objetivo else 'critical' }}-500)">{{ resumen.margen_pct | pct }}</strong>
+        <span class="cont-sub">· sobre ventas de producto · objetivo {{ objetivo | pct(0) }}</span>
+      </div>
+      {% endif %}
       {% if resumen.roi_pct is not none %}
       <div class="mt-2" title="Ganancia ÷ lo que pagaste por la mercadería vendida">
         <span class="cont-sub">ROI sobre mercadería</span>

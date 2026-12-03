@@ -208,6 +208,11 @@ def test_render_con_datos(cliente):
     check(rd.status_code == 200 and 'Qué corregir' in cuerpo_d and 'Cuotas sin interés' in cuerpo_d
           and 'Tu objetivo' in cuerpo_d,
           'la pantalla de diagnóstico responde con acciones, cuotas y el objetivo', cuerpo_d[:300])
+    rs = cliente.get('/contabilidad/stock')
+    check(rs.status_code == 200 and 'Al costo' in rs.get_data(as_text=True)
+          and 'Criterio' in rs.get_data(as_text=True),
+          'la pantalla de stock valorizado responde con el criterio a la vista', rs.get_data(as_text=True)[:300])
+    check('Margen' in cuerpo and 'objetivo' in cuerpo, 'el resumen muestra el margen total con el objetivo')
     ri = cliente.get('/contabilidad/informe?desde=2026-01-01&hasta=2026-12-31')
     cuerpo_ri = ri.get_data(as_text=True)
     check(ri.status_code == 200 and 'Estado de resultados' in cuerpo_ri

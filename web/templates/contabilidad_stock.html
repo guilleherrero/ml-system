@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% set tema_listo = true %}
+{% block title %} — Stock valorizado{% endblock %}
+
+{% block content %}
+{% include "_contabilidad_estilos.html" %}
+{% set activa = "stock" %}
+{% set subtitulo = "Cuánto vale la mercadería que tenés hoy: lo que te costó y lo que cobrarías si la vendés." %}
+{% include "_contabilidad_tabs.html" %}
+
+{% set t = v.total %}
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><div class="app-card p-3">
+    <div class="cont-sub">Al costo</div>
+    <div class="num" style="font-size:var(--text-h3)">{{ t.costo_total | pesos }}</div>
+    <div class="cont-sub">{{ t.unidades }} unidades</div>
+  </div></div>
+  <div class="col-6 col-lg-3"><div class="app-card p-3">
+    <div class="cont-sub">A la venta</div>
+    <div class="num" style="font-size:var(--text-h3)">{{ t.venta_total | pesos }}</div>
+    <div class="cont-sub">lo que pagaría el comprador</div>
+  </div></div>
+  <div class="col-6 col-lg-3"><div class="app-card p-3">
+    <div class="cont-sub">Lo que te quedaría</div>
+    <div class="num" style="font-size:var(--text-h3)">{{ t.neto_total | pesos }}</div>
+    <div class="cont-sub">después de cargos de ML, envío e impuestos</div>
+  </div></div>
+  <div class="col-6 col-lg-3"><div class="app-card p-3">
+    <div class="cont-sub">Ganancia que tenés en stock</div>
+    <div class="num" style="font-size:var(--text-h3)">{{ t.ganancia | pesos }}</div>
+    <div class="cont-sub">antes de publicidad</div>
+  </div></div>
+</div>
+
+<div class="cont-sub mb-2">
+  <i class="bi bi-info-circle"></i>
+  <strong>Criterio:</strong> cada producto se cuenta una sola vez aunque tenga varias publicaciones
+  (ML les muestra a todas el mismo stock{% if t.repetidas %}; se descartaron {{ t.repetidas }} publicaciones repetidas{% endif %}).
+  Se considera el mismo producto si las publicaciones están vinculadas en ML o tienen el mismo costo y el mismo stock.
+  El valor de venta usa el precio al que realmente vendiste en los últimos 30 días (promedio de sus publicaciones);
+  si no vendió, el precio más bajo publicado. Solo publicaciones activas.
+  {% if fecha %}Stock al {{ fecha }}.{% endif %}
+  {% if t.sin_costo %}<span class="text-danger">{{ t.sin_costo }} productos sin costo cargado no suman al costo.</span>{% endif %}
+</div>
+
+<div class="app-card mb-3">
+  <div class="table-responsive">
+    <table class="table app-data-table mb-0">
+      <thead><tr>
+        <th>Producto</th><th class="cont-num">Unid.</th><th class="cont-num">Costo unit.</th>
+        <th class="cont-num">Al costo</th><th class="cont-num">Precio usado</th>
+        <th class="cont-num">A la venta</th><th class="cont-num">Te quedaría</th>
+        <th class="cont-num">Ganancia</th><th class="cont-num" title="Al ritmo de ventas de los últimos 30 días">Te dura</th>
+      </tr></thead>
+      <tbody>
+      {% for f in v.filas %}
+        <tr>
+          <td>{{ f.titulo[:60] }}
+            <div class="cont-sub">{{ f.publicaciones | join(', ') }}
+              {% if f.precios | length > 1 %}· precios {{ f.precios | first | pesos }} a {{ f.precios | last | pesos }}{% endif %}</div></td>
+          <td class="cont-num">{{ f.unidades }}</td>
+          <td class="cont-num">{% if f.sin_costo %}<span class="text-danger">sin costo</span>{% else %}{{ f.costo_unit | pesos }}{% endif %}</td>
+          <td class="cont-num">{{ f.costo_total | pesos if not f.sin_costo else '—' }}</td>
+          <td class="cont-num">{{ f.precio | pesos }}<div class="cont-sub">{{ 'promedio vendido' if f.criterio == 'vendido' else 'sin ventas: el menor' }}</div></td>
+          <td class="cont-num">{{ f.venta_total | pesos }}</td>
+          <td class="cont-num">{{ f.neto_total | pesos }}</td>
+          <td class="cont-num"><strong>{{ f.ganancia | pesos if f.ganancia is not none else '—' }}</strong></td>
+          <td class="cont-num">{% if f.dias is not none %}{{ '%.0f'|format(f.dias) }} días{% else %}<span class="cont-sub">sin ventas</span>{% endif %}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="9" class="cont-sub">Todavía no hay análisis de stock guardado para esta cuenta.</td></tr>
+      {% endfor %}
+      </tbody>
+      <tfoot><tr>
+        <th>Total</th><th class="cont-num">{{ t.unidades }}</th><th></th>
+        <th class="cont-num">{{ t.costo_total | pesos }}</th><th></th>
+        <th class="cont-num">{{ t.venta_total | pesos }}</th><th class="cont-num">{{ t.neto_total | pesos }}</th>
+        <th class="cont-num">{{ t.ganancia | pesos }}</th><th></th>
+      </tr></tfoot>
+    </table>
+  </div>
+</div>
+{% endblock %}
