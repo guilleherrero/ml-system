@@ -188,3 +188,42 @@ def test_archivar_y_deshacer(monkeypatch):
     assert ini.desarchivar(k) is True
     assert k not in ini.archivados()
     assert ini.desarchivar(k) is False
+
+
+# ── Dólar ────────────────────────────────────────────────────────────────────
+
+def test_dolar_variacion_contra_el_cierre_anterior_y_curva():
+    act = [{'casa': 'blue', 'compra': 1655, 'venta': 1675, 'fechaActualizacion': '2026-12-03T15:59:00.000Z'},
+           {'casa': 'oficial', 'compra': 1595, 'venta': 1645},
+           {'casa': 'cripto', 'venta': 1700}]                              # casa que no mostramos
+    hist = {'blue': [{'fecha': '2026-12-01', 'venta': 1680}, {'fecha': '2026-12-02', 'venta': 1670},
+                     {'fecha': '2026-12-03', 'venta': 1675}]}             # el de hoy no es "anterior"
+    filas = ini.armar_dolar(act, hist, date(2026, 12, 3))
+    assert [f['nombre'] for f in filas] == ['Oficial', 'Blue']            # en el orden fijo
+    blue = filas[1]
+    assert blue['anterior'] == 1670 and blue['fecha_anterior'] == '2026-12-02'
+    assert round(blue['cambio'], 2) == round(5 / 1670 * 100, 2)
+    assert len(blue['curva']) == 3
+    assert filas[0]['cambio'] is None and filas[0]['curva'] == []        # sin historial igual aparece
+
+
+# ── Novedades de ML ──────────────────────────────────────────────────────────
+
+def test_novedad_se_lee_con_nombres_de_campos_distintos():
+    n = ini.normalizar_novedad({'id': 77, 'label': 'Nuevas comisiones', 'description': '<p>Desde el <b>1/1</b> cambian.</p>',
+                                'from_date': '2026-12-01T00:00:00Z', 'tags': [{'type': 'ALERTS'}],
+                                'actions': [{'text': 'Ver', 'link': 'https://www.mercadolibre.com.ar/x'}]}, 'Novara')
+    assert n == {'id': '77', 'alias': 'Novara', 'titulo': 'Nuevas comisiones', 'texto': 'Desde el 1/1 cambian.',
+                 'categoria': 'Alerta', 'fecha': '2026-12-01', 'link': 'https://www.mercadolibre.com.ar/x'}
+    m = ini.normalizar_novedad({'title': 'Curso gratis', 'tags': ['training'], 'url': 'javascript:alert(1)'}, 'Novara')
+    assert m['categoria'] == 'Capacitación' and m['link'] is None        # links no seguros, afuera
+    assert ini.normalizar_novedad({'id': 1}, 'Novara') is None
+
+
+def test_novedades_de_varias_cuentas_sin_repetir_y_alertas_primero():
+    a = {'titulo': 'Lanzamos Flex', 'texto': 'x', 'categoria': 'Lanzamiento', 'fecha': '2026-12-02'}
+    b = {'titulo': 'Regularizá tus datos', 'texto': 'y', 'categoria': 'Alerta', 'fecha': '2026-11-20'}
+    c = {'titulo': 'Webinar', 'texto': 'z', 'categoria': 'Capacitación', 'fecha': '2026-12-03'}
+    filas = ini.juntar_novedades({'Novara': [a, b, c], 'Otra': [dict(a)]})
+    assert [f['titulo'] for f in filas] == ['Regularizá tus datos', 'Webinar', 'Lanzamos Flex']
+    assert filas[2]['cuentas'] == ['Novara', 'Otra'] and filas[0]['cuentas'] == ['Novara']

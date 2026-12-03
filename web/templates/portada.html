@@ -83,6 +83,26 @@
 .esq{background:linear-gradient(90deg,var(--app-surface-2),var(--app-surface),var(--app-surface-2));background-size:200% 100%;
   animation:esq 1.2s infinite linear;border-radius:var(--radius-card)}
 @keyframes esq{to{background-position:-200% 0}}
+/* ── Dólar ── */
+.in-usd{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.7rem}
+.usd{border:1px solid var(--app-border);background:var(--app-surface);border-radius:var(--radius-card);padding:.65rem .8rem .4rem}
+.usd .l{font-size:.78rem;color:var(--app-text-2);font-weight:600}
+.usd .n{font-size:1.35rem;font-weight:700;letter-spacing:-.02em;line-height:1.2}
+.usd .c{font-size:.75rem;font-weight:700;color:var(--app-text-2)}
+.usd .c.sube{color:var(--color-critical-500)} .usd .c.baja{color:var(--color-success-500)}
+.usd .k{font-size:.72rem;color:var(--app-muted)}
+.usd .spark{position:relative;height:34px;margin-top:.25rem}
+/* ── Novedades ML ── */
+.nov{border-bottom:1px solid var(--app-border);padding:.7rem .25rem}
+.nov .cab{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;font-size:.75rem}
+.nov .cat{font-weight:800;text-transform:uppercase;letter-spacing:.03em;font-size:.7rem;color:var(--color-info-600)}
+.nov .cat.Alerta{color:var(--color-critical-500)} .nov .cat.Lanzamiento{color:var(--color-success-500)}
+.nov .nuevo{background:var(--brand);color:var(--brand-ink);border-radius:var(--radius-sm);padding:0 6px;font-weight:800;font-size:.68rem}
+.nov .tit{font-weight:700;font-size:.9rem;margin-top:.15rem}
+.nov .txt{font-size:.84rem;color:var(--app-text-2);margin-top:.15rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.nov.abierta .txt{display:block}
+.nov .pie{display:flex;gap:.8rem;flex-wrap:wrap;font-size:.76rem;margin-top:.3rem;color:var(--app-muted)}
+.nov .pie button{background:none;border:0;padding:0;color:var(--color-info-600);font-size:.76rem}
 /* Toast deshacer */
 #deshacer{position:fixed;left:50%;bottom:5rem;transform:translateX(-50%) translateY(150%);background:var(--app-text);color:var(--app-bg);
   border-radius:var(--radius-ctl);padding:.6rem .9rem;display:flex;gap:1rem;align-items:center;font-size:.85rem;z-index:1080;
@@ -111,6 +131,21 @@
 <!-- 1. Fechas -->
 <div id="fechas" class="in-fechas"><div class="esq" style="height:92px;flex:1"></div></div>
 <div id="ideas"></div>
+
+<!-- Dólar -->
+<div class="in-sec">
+  <h2><i class="bi bi-currency-dollar"></i>Dólar hoy</h2>
+  <span id="usd-act" class="in-aviso" style="margin:0"></span>
+</div>
+<div id="usd" class="in-usd">{% for i in range(6) %}<div class="esq" style="height:104px"></div>{% endfor %}</div>
+
+<!-- Novedades de MercadoLibre -->
+<div class="in-sec">
+  <h2><i class="bi bi-megaphone"></i>Novedades de MercadoLibre <span id="nov-cnt" class="cnt">…</span></h2>
+  <span class="in-aviso" style="margin:0">Lo que ML les comunica a los vendedores: cambios, lanzamientos y alertas</span>
+</div>
+<div id="nov"><div class="esq" style="height:60px;margin-bottom:.5rem"></div><div class="esq" style="height:60px"></div></div>
+<div id="nov-aviso" class="in-aviso"></div>
 
 <!-- 2. Métricas -->
 <div class="in-sec">
@@ -218,6 +253,64 @@ function verIdeas(i) {
   $('ideas').innerHTML = `<div class="in-ideas"><b>${f.icono} Ideas para ${esc(f.nombre)}</b>
     <div class="in-aviso" style="margin-top:.15rem">${esc(f.consejo)}</div>
     <ol>${f.ideas.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>`;
+}
+
+// ── Dólar ─────────────────────────────────────────────────────────
+let SPARKS = [];
+async function cargarDolar() {
+  const j = await get('/inicio/api/dolar');
+  if (!j.ok) { $('usd').innerHTML = errorHtml(j.error || 'No se pudo leer el dólar', 'cargarDolar'); return; }
+  if (!j.cotizaciones.length) { $('usd').innerHTML = '<div class="in-vacio" style="grid-column:1/-1">Sin cotizaciones disponibles ahora.</div>'; return; }
+  const ult = j.cotizaciones.map(c => c.actualizado).filter(Boolean).sort().pop();
+  $('usd-act').textContent = ult ? 'Actualizado ' + new Date(ult).toLocaleString('es-AR', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) : '';
+  $('usd').innerHTML = j.cotizaciones.map((c, i) => {
+    const v = c.cambio, cl = v == null || Math.abs(v) < 0.05 ? '' : v > 0 ? 'sube' : 'baja';
+    const txt = v == null ? 'sin cierre anterior' : `<i class="bi ${v > 0 ? 'bi-arrow-up-right' : v < 0 ? 'bi-arrow-down-right' : 'bi-dash'}"></i> ${pct(Math.abs(v), 1)} vs ${c.fecha_anterior ? new Date(c.fecha_anterior + 'T12:00:00').toLocaleDateString('es-AR', {weekday: 'short', day: 'numeric'}) : 'ayer'}`;
+    return `<div class="usd" title="Cierre anterior: ${money(c.anterior)}">
+      <div class="l">${esc(c.nombre)}</div><div class="n">${money(c.venta)}</div>
+      <div class="c ${cl}">${txt}</div>
+      ${c.compra != null ? `<div class="k">compra ${money(c.compra)}</div>` : ''}
+      <div class="spark"><canvas id="sp-${i}"></canvas></div></div>`;
+  }).join('');
+  SPARKS.forEach(g => g.destroy()); SPARKS = [];
+  j.cotizaciones.forEach((c, i) => {
+    if (c.curva.length < 2 || typeof Chart === 'undefined') return;
+    SPARKS.push(new Chart($('sp-' + i), {type: 'line',
+      data: {labels: c.curva.map(x => x.fecha), datasets: [{data: c.curva.map(x => x.venta), borderColor: css('--app-text-2') || '#888',
+        borderWidth: 1.5, pointRadius: 0, tension: .3, cubicInterpolationMode: 'monotone'}]},
+      options: {responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: {legend: {display: false}, tooltip: {callbacks: {title: t => new Date(t[0].label + 'T12:00:00').toLocaleDateString('es-AR'), label: t => money(t.parsed.y)}}},
+        scales: {x: {display: false}, y: {display: false}}}}));
+  });
+}
+
+// ── Novedades de MercadoLibre ─────────────────────────────────────
+let NOV = [], NOV_TODAS = false;
+async function cargarNovedades() {
+  $('nov-cnt').textContent = '…';
+  const j = await get('/inicio/api/novedades?' + qs());
+  if (!j.ok) { $('nov-cnt').textContent = '?'; $('nov').innerHTML = errorHtml(j.error || 'No se pudieron leer las novedades', 'cargarNovedades'); return; }
+  NOV = j.novedades; NOV.varias = j.varias_cuentas;
+  $('nov-aviso').textContent = (j.errores || []).length ? 'No se pudo leer: ' + j.errores.join('; ') : '';
+  pintarNovedades();
+}
+function pintarNovedades() {
+  $('nov-cnt').textContent = NOV.length;
+  if (!NOV.length) { $('nov').innerHTML = '<div class="in-vacio">MercadoLibre no tiene novedades vigentes para tus cuentas.</div>'; return; }
+  const hace7 = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const vis = NOV_TODAS ? NOV : NOV.slice(0, 5);
+  $('nov').innerHTML = vis.map((n, i) => `
+    <div class="nov" id="nv-${i}">
+      <div class="cab"><span class="cat ${esc(n.categoria)}">${esc(n.categoria)}</span>
+        ${n.fecha && n.fecha >= hace7 ? '<span class="nuevo">Nuevo</span>' : ''}
+        ${NOV.varias && n.cuentas.length < CUENTAS.length ? `<span class="flat">${n.cuentas.map(esc).join(', ')}</span>` : ''}</div>
+      <div class="tit">${esc(n.titulo)}</div>
+      ${n.texto ? `<div class="txt">${esc(n.texto)}</div>` : ''}
+      <div class="pie">${n.fecha ? new Date(n.fecha + 'T12:00:00').toLocaleDateString('es-AR', {day: 'numeric', month: 'short', year: 'numeric'}) : ''}
+        ${n.texto && n.texto.length > 160 ? `<button onclick="this.closest('.nov').classList.toggle('abierta');this.textContent=this.textContent==='Leer más'?'Leer menos':'Leer más'">Leer más</button>` : ''}
+        ${n.link ? `<a href="${esc(n.link)}" target="_blank" rel="noopener">Ver en MercadoLibre <i class="bi bi-box-arrow-up-right"></i></a>` : ''}</div>
+    </div>`).join('') +
+    (NOV.length > 5 ? `<button class="btn btn-sm btn-link mt-1" onclick="NOV_TODAS=!NOV_TODAS;pintarNovedades()">${NOV_TODAS ? 'Ver menos' : `Ver todas (${NOV.length})`}</button>` : '');
 }
 
 // ── 2. Métricas ───────────────────────────────────────────────────
@@ -413,8 +506,9 @@ async function deshacer() {
 }
 
 // ── Carga ─────────────────────────────────────────────────────────
-function cargarTodo() { cargarMetricas(); cargarProductos(); cargarPendientes(); }
+function cargarTodo() { cargarMetricas(); cargarProductos(); cargarPendientes(); cargarNovedades(); }
 cargarFechas();
+cargarDolar();
 cargarTodo();
 // Las ventas de hoy: el libro se carga a las 05:30; acá se trae lo de hoy y se repinta.
 post('/inicio/api/refrescar').then(j => { if (j.ok && (j.actualizadas || []).length) { cargarMetricas(); cargarProductos(); } });

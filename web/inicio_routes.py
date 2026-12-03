@@ -11,6 +11,8 @@ Rutas del Inicio (Blueprint). La portada `/` es esta pantalla; "Hoy" pasó a
   /inicio/api/resolver            POST: archiva un pendiente
   /inicio/api/deshacer            POST: lo vuelve a la lista
   /inicio/api/refrescar           POST: trae las ventas de hoy al libro
+  /inicio/api/dolar               cotizaciones con variación y curva de 30 días
+  /inicio/api/novedades           novedades de ML para vendedores (todas las cuentas)
 """
 import re
 from concurrent.futures import ThreadPoolExecutor
@@ -228,3 +230,26 @@ def api_deshacer():
 @bp.route('/inicio/api/refrescar', methods=['POST'])
 def api_refrescar():
     return jsonify(ini.refrescar_ventas_de_hoy(_aliases()))
+
+
+@bp.route('/inicio/api/dolar')
+def api_dolar():
+    try:
+        return jsonify({'ok': True, 'cotizaciones': ini.dolar()})
+    except Exception as e:
+        return jsonify({'ok': False, 'error': f'No se pudo leer la cotización del dólar: {str(e)[:150]}'}), 502
+
+
+@bp.route('/inicio/api/novedades')
+def api_novedades():
+    _, _, cuentas = _args()
+    por_cuenta, errores = {}, []
+    for a in cuentas:
+        try:
+            por_cuenta[a] = ini.novedades_cuenta(_client(a), a)
+        except Exception as e:
+            errores.append(f'{a}: {str(e)[:150]}')
+    if errores and not por_cuenta:
+        return jsonify({'ok': False, 'error': 'MercadoLibre no devolvió las novedades: ' + '; '.join(errores)}), 502
+    return jsonify({'ok': True, 'novedades': ini.juntar_novedades(por_cuenta), 'errores': errores,
+                    'varias_cuentas': len(cuentas) > 1})

@@ -471,3 +471,146 @@ def desarchivar(key: str) -> bool:
     d.pop(key)
     db_save(RESUELTOS_PATH, d)
     return True
+
+
+# ── Dólar ────────────────────────────────────────────────────────────────────
+# Cotización del momento: dolarapi.com. Historial de cierres (para la variación
+# contra el día anterior y la mini-curva): argentinadatos.com. Ambas gratis y
+# sin clave; se cachean 15 min / 1 h para no pegarles en cada visita.
+
+DOLAR_API = 'https://dolarapi.com/v1/dolares'
+DOLAR_HIST = 'https://api.argentinadatos.com/v1/cotizaciones/dolares/{casa}'
+CASAS = [('oficial', 'Oficial'), ('blue', 'Blue'), ('bolsa', 'MEP'),
+         ('contadoconliqui', 'CCL'), ('tarjeta', 'Tarjeta'), ('mayorista', 'Mayorista')]
+DIAS_CURVA = 30
+
+
+def armar_dolar(actuales: list[dict], historiales: dict, hoy: date) -> list[dict]:
+    """Una fila por casa: venta de ahora, variación contra el último cierre
+    anterior a hoy y los últimos 30 cierres. Puro: testeable."""
+    por_casa = {a.get('casa'): a for a in actuales or []}
+    out = []
+    for casa, nombre in CASAS:
+        a = por_casa.get(casa)
+        if not a or a.get('venta') is None:
+            continue
+        hist = sorted((h for h in historiales.get(casa) or [] if h.get('venta') is not None),
+                      key=lambda h: h.get('fecha') or '')
+        previos = [h for h in hist if (h.get('fecha') or '') < hoy.isoformat()]
+        ant = previos[-1] if previos else None
+        venta = float(a['venta'])
+        out.append({
+            'casa': casa, 'nombre': nombre, 'venta': venta,
+            'compra': float(a['compra']) if a.get('compra') is not None else None,
+            'actualizado': a.get('fechaActualizacion'),
+            'anterior': float(ant['venta']) if ant else None, 'fecha_anterior': ant.get('fecha') if ant else None,
+            'cambio': _cambio(venta, float(ant['venta'])) if ant else None,
+            'curva': [{'fecha': h['fecha'], 'venta': float(h['venta'])} for h in hist[-DIAS_CURVA:]],
+        })
+    return out
+
+
+def dolar() -> list[dict]:
+    import requests
+
+    def actual():
+        r = requests.get(DOLAR_API, timeout=10)
+        r.raise_for_status()
+        return r.json()
+
+    def historial(casa):
+        try:
+            r = requests.get(DOLAR_HIST.format(casa=casa), timeout=15)
+            r.raise_for_status()
+            return r.json()[-(DIAS_CURVA + 5):]
+        except Exception:
+            return []   # sin historial igual se muestra la cotización
+
+    act = _cacheado(('usd',), 900, actual)
+    hists = {casa: _cacheado(('usdh', casa, hoy_ar()), 3600, lambda casa=casa: historial(casa))
+             for casa, _ in CASAS}
+    return armar_dolar(act, hists, hoy_ar())
+
+
+# ── Novedades de MercadoLibre para vendedores ────────────────────────────────
+# GET /communications/notices: las comunicaciones vigentes que ML le manda a
+# cada vendedor (alertas, lanzamientos, capacitaciones, publicidad), de la más
+# nueva a la más vieja. Son por usuario: se piden con el token de cada cuenta.
+# El formato se lee con tolerancia (nombres alternativos de campos) porque la
+# doc no se pudo leer entera y un campo de más o de menos no puede romper.
+
+CATEGORIAS = {'alert': 'Alerta', 'alerts': 'Alerta', 'alerta': 'Alerta',
+              'launch': 'Lanzamiento', 'launches': 'Lanzamiento', 'lanzamiento': 'Lanzamiento',
+              'training': 'Capacitación', 'trainings': 'Capacitación', 'events': 'Evento', 'event': 'Evento',
+              'advertising': 'Publicidad', 'ads': 'Publicidad', 'publicidad': 'Publicidad'}
+
+
+def _texto_plano(s) -> str:
+    import html as _html
+    import re as _re
+    return _re.sub(r'\s+', ' ', _html.unescape(_re.sub(r'<[^>]+>', ' ', str(s or '')))).strip()
+
+
+def _primero(d: dict, *claves):
+    for k in claves:
+        v = d.get(k)
+        if v not in (None, '', [], {}):
+            return v
+    return None
+
+
+def normalizar_novedad(n: dict, alias: str) -> dict | None:
+    titulo = _texto_plano(_primero(n, 'label', 'title', 'titulo', 'subject'))
+    texto = _texto_plano(_primero(n, 'description', 'text', 'body', 'message', 'content'))
+    if not titulo and not texto:
+        return None
+    tags = n.get('tags') or []
+    if isinstance(tags, (str, dict)):
+        tags = [tags]
+    nombres = []
+    for t in tags:
+        v = (t.get('type') or t.get('id') or t.get('name') or '') if isinstance(t, dict) else str(t)
+        nombres.append(str(v).lower())
+    for k in ('type', 'category', 'categoria'):
+        if n.get(k):
+            nombres.append(str(n[k]).lower())
+    categoria = next((CATEGORIAS[x] for x in nombres if x in CATEGORIAS), 'Novedad')
+    link = None
+    acciones = n.get('actions') or []
+    if isinstance(acciones, dict):
+        acciones = [acciones]
+    for a in acciones:
+        if isinstance(a, dict):
+            link = _primero(a, 'link', 'url', 'href', 'deeplink')
+            if link:
+                break
+    link = link or _primero(n, 'link', 'url', 'permalink')
+    if link and not str(link).startswith('https://'):
+        link = None   # solo links web seguros
+    fecha = _primero(n, 'from_date', 'date_created', 'start_date', 'created_at', 'date')
+    return {'id': str(_primero(n, 'id', 'notice_id') or titulo[:60]), 'alias': alias,
+            'titulo': titulo or texto[:90], 'texto': texto if titulo else '',
+            'categoria': categoria, 'fecha': str(fecha)[:10] if fecha else None, 'link': link}
+
+
+def novedades_cuenta(client, alias: str) -> list[dict]:
+    def leer():
+        data = client._get('/communications/notices', {'limit': 20, 'offset': 0}) or {}
+        filas = data.get('results') if isinstance(data, dict) else data
+        return [x for x in (normalizar_novedad(n, alias) for n in filas or [] if isinstance(n, dict)) if x]
+    return _cacheado(('nov', alias), 1800, leer)
+
+
+def juntar_novedades(por_cuenta: dict) -> list[dict]:
+    """La misma novedad suele llegar a todas las cuentas: una sola fila, con
+    las cuentas que la recibieron. Alertas primero, después por fecha."""
+    unicas = {}
+    for alias, filas in por_cuenta.items():
+        for n in filas:
+            k = (n['titulo'], n['texto'][:120])
+            if k in unicas:
+                unicas[k]['cuentas'].append(alias)
+            else:
+                unicas[k] = {**n, 'cuentas': [alias]}
+    filas = sorted(unicas.values(), key=lambda n: n['fecha'] or '', reverse=True)
+    return sorted(filas, key=lambda n: n['categoria'] != 'Alerta')   # estable: mantiene la fecha
