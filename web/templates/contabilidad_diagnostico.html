@@ -42,7 +42,7 @@
       {% if d.faltan_pts > 0 %}
       <div class="mt-1">
         Con las correcciones de riesgo ninguno o bajo llegás a <strong>{{ d.margen_bajo_riesgo | pct }}</strong>.
-        Sumando las de precio, a <strong>{{ d.margen_con_precio | pct }}</strong>.
+        Sumando las de riesgo medio (precio, pausar publicidad), a <strong>{{ d.margen_con_precio | pct }}</strong>.
       </div>
       {% endif %}
     </div>
