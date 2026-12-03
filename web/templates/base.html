@@ -182,9 +182,6 @@
 {% set areas = [
   ('Inicio', 'bi-house', [
      ('Inicio', '/', 'bi-house', p == '/', ''),
-     ('Hoy', '/hoy', 'bi-lightning-charge', p == '/hoy', ''),
-     ('Todas las alertas', '/alertas', 'bi-bell', p == '/alertas', 'badge-alertas'),
-     ('Panel por cuenta', '/panel', 'bi-speedometer2', p == '/panel', ''),
   ]),
   ('Publicaciones', 'bi-grid-1x2', [
      ('Mis publicaciones', '/stock/' ~ ca, 'bi-grid-1x2', p.startswith('/stock/'), ''),
