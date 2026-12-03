@@ -92,17 +92,6 @@
 .usd .c.sube{color:var(--color-critical-500)} .usd .c.baja{color:var(--color-success-500)}
 .usd .k{font-size:.72rem;color:var(--app-muted)}
 .usd .spark{position:relative;height:34px;margin-top:.25rem}
-/* ── Novedades ML ── */
-.nov{border-bottom:1px solid var(--app-border);padding:.7rem .25rem}
-.nov .cab{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;font-size:.75rem}
-.nov .cat{font-weight:800;text-transform:uppercase;letter-spacing:.03em;font-size:.7rem;color:var(--color-info-600)}
-.nov .imp{font-weight:800;font-size:.68rem;color:#fff;background:var(--color-critical-500);border-radius:var(--radius-sm);padding:0 6px}
-.nov .nuevo{background:var(--brand);color:var(--brand-ink);border-radius:var(--radius-sm);padding:0 6px;font-weight:800;font-size:.68rem}
-.nov .tit{font-weight:700;font-size:.9rem;margin-top:.15rem}
-.nov .txt{font-size:.84rem;color:var(--app-text-2);margin-top:.15rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.nov.abierta .txt{display:block}
-.nov .pie{display:flex;gap:.8rem;flex-wrap:wrap;font-size:.76rem;margin-top:.3rem;color:var(--app-muted)}
-.nov .pie button{background:none;border:0;padding:0;color:var(--color-info-600);font-size:.76rem}
 /* Toast deshacer */
 #deshacer{position:fixed;left:50%;bottom:5rem;transform:translateX(-50%) translateY(150%);background:var(--app-text);color:var(--app-bg);
   border-radius:var(--radius-ctl);padding:.6rem .9rem;display:flex;gap:1rem;align-items:center;font-size:.85rem;z-index:1080;
@@ -138,14 +127,6 @@
   <span id="usd-act" class="in-aviso" style="margin:0"></span>
 </div>
 <div id="usd" class="in-usd">{% for i in range(6) %}<div class="esq" style="height:104px"></div>{% endfor %}</div>
-
-<!-- Noticias para vendedores -->
-<div class="in-sec">
-  <h2><i class="bi bi-megaphone"></i>Novedades para vendedores <span id="nov-cnt" class="cnt">…</span></h2>
-  <span class="in-aviso" style="margin:0">Cambios de MercadoLibre en comisiones, políticas, envíos e impuestos, de los diarios de los últimos 30 días</span>
-</div>
-<div id="nov"><div class="esq" style="height:60px;margin-bottom:.5rem"></div><div class="esq" style="height:60px"></div></div>
-<div id="nov-aviso" class="in-aviso"></div>
 
 <!-- 2. Métricas -->
 <div class="in-sec">
@@ -282,38 +263,6 @@ async function cargarDolar() {
         plugins: {legend: {display: false}, tooltip: {callbacks: {title: t => new Date(t[0].label + 'T12:00:00').toLocaleDateString('es-AR'), label: t => money(t.parsed.y)}}},
         scales: {x: {display: false}, y: {display: false}}}}));
   });
-}
-
-// ── Novedades para vendedores ─────────────────────────────────────
-// "Nuevo" = no la viste en este navegador (se recuerda lo ya mostrado).
-let NOV = [], NOV_TODAS = false, NOV_VISTAS = new Set();
-try { NOV_VISTAS = new Set(JSON.parse(localStorage.getItem('inicio_noticias_vistas') || '[]')); } catch (e) {}
-const NOV_PRIMERA = !localStorage.getItem('inicio_noticias_vistas');
-async function cargarNovedades() {
-  $('nov-cnt').textContent = '…';
-  const j = await get('/inicio/api/noticias');
-  if (!j.ok) { $('nov-cnt').textContent = '?'; $('nov').innerHTML = errorHtml(j.error || 'No se pudieron leer las noticias', 'cargarNovedades'); return; }
-  NOV = j.noticias;
-  $('nov-aviso').textContent = j.error ? j.error + ' Se vuelve a intentar mañana.' : '';
-  pintarNovedades();
-  try { localStorage.setItem('inicio_noticias_vistas', JSON.stringify([...new Set([...NOV_VISTAS, ...NOV.map(n => n.id)])].slice(-500))); } catch (e) {}
-}
-function pintarNovedades() {
-  const nuevas = NOV_PRIMERA ? 0 : NOV.filter(n => !NOV_VISTAS.has(n.id)).length;
-  $('nov-cnt').textContent = nuevas ? `${nuevas} nueva${nuevas > 1 ? 's' : ''}` : NOV.length;
-  if (!NOV.length) { $('nov').innerHTML = '<div class="in-vacio">No hubo noticias importantes para vendedores en los últimos 30 días.</div>'; return; }
-  const vis = NOV_TODAS ? NOV : NOV.slice(0, 6);
-  $('nov').innerHTML = vis.map(n => `
-    <div class="nov">
-      <div class="cab"><span class="cat">${esc(n.tema)}</span>
-        ${n.importancia === 'alta' ? '<span class="imp">Importante</span>' : ''}
-        ${!NOV_PRIMERA && !NOV_VISTAS.has(n.id) ? '<span class="nuevo">Nuevo</span>' : ''}</div>
-      <div class="tit"><a href="${esc(n.link)}" target="_blank" rel="noopener" style="color:inherit">${esc(n.titulo)}</a></div>
-      ${n.por_que ? `<div class="txt">${esc(n.por_que)}</div>` : ''}
-      <div class="pie">${esc(n.fuente)}${n.fecha ? ' · ' + new Date(n.fecha + 'T12:00:00').toLocaleDateString('es-AR', {day: 'numeric', month: 'short'}) : ''}
-        <a href="${esc(n.link)}" target="_blank" rel="noopener">Leer la nota <i class="bi bi-box-arrow-up-right"></i></a></div>
-    </div>`).join('') +
-    (NOV.length > 6 ? `<button class="btn btn-sm btn-link mt-1" onclick="NOV_TODAS=!NOV_TODAS;pintarNovedades()">${NOV_TODAS ? 'Ver menos' : `Ver todas (${NOV.length})`}</button>` : '');
 }
 
 // ── 2. Métricas ───────────────────────────────────────────────────
@@ -512,7 +461,6 @@ async function deshacer() {
 function cargarTodo() { cargarMetricas(); cargarProductos(); cargarPendientes(); }
 cargarFechas();
 cargarDolar();
-cargarNovedades();
 cargarTodo();
 // Las ventas de hoy: el libro se carga a las 05:30; acá se trae lo de hoy y se repinta.
 post('/inicio/api/refrescar').then(j => { if (j.ok && (j.actualizadas || []).length) { cargarMetricas(); cargarProductos(); } });
