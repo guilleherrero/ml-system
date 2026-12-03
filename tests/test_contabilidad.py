@@ -1897,6 +1897,10 @@ def test_diagnostico():
     check(abs(d['margen'] - pp['total']['margen']) < 0.01 and d['objetivo'] == 30
           and all(a['clave'] for a in d['acciones']),
           'el diagnóstico parte del mismo margen que Por producto', str(d['margen']))
+    check(all(a['item_id'] == g['item_id'] for g in d['productos'] for a in g['acciones'])
+          and sum(len(g['acciones']) for g in d['productos']) + len(d['generales']) == len(d['acciones'])
+          and all(g['debajo'] == (g['margen'] < 30) for g in d['productos']),
+          'cada publicación agrupa sus propios ajustes y dice si está debajo del objetivo')
 
 
 def main():

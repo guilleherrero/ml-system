@@ -202,14 +202,34 @@ def diagnosticar(desde: date, hasta: date, cuenta_alias: str = None, items_ml: d
     for a in pend:
         if a['riesgo'] in ('ninguno', 'bajo'):
             bajo_por_item[a['item_id']] = bajo_por_item.get(a['item_id'], 0) + a['impacto']
-    suma_bajo = sum(bajo_por_item.values())
-    suma_medio = 0
+    filas = {f['item_id']: f for f in datos['filas'] if f['item_id']}
     for a in pend:
         if a['regla'] == 'precio':
-            fila = next(f for f in datos['filas'] if f['item_id'] == a['item_id'])
+            fila = filas[a['item_id']]
             falta = obj * fila['ventas'] * k - fila['ganancia'] * k - bajo_por_item.get(a['item_id'], 0)
             a['impacto'] = max(0, min(a['impacto'], falta)) or None
-            suma_medio += a['impacto'] or 0
+    suma_bajo = sum(a['impacto'] or 0 for a in pend if a['riesgo'] in ('ninguno', 'bajo'))
+    suma_medio = sum(a['impacto'] or 0 for a in pend if a['riesgo'] == 'medio')
+
+    # Lo mismo, agrupado por publicación: "margen X%, debajo del objetivo → ajustar esto"
+    grupos = {}
+    for a in acciones:
+        if not a['item_id']:
+            continue
+        f = filas[a['item_id']]
+        g = grupos.setdefault(a['item_id'], {
+            'item_id': a['item_id'], 'titulo': f['titulo'], 'margen': f['margen'],
+            'ventas_mes': f['ventas'] * k, 'ganancia_mes': f['ganancia'] * k,
+            'debajo': f['margen'] < obj * 100, 'acciones': [], 'suma_bajo': 0, 'suma_medio': 0})
+        g['acciones'].append(a)
+        if not a['hecha'] and a['proyecta'] and a['impacto']:
+            g['suma_bajo' if a['riesgo'] in ('ninguno', 'bajo') else 'suma_medio'] += a['impacto']
+    for g in grupos.values():
+        v = g['ventas_mes']
+        g['faltan'] = max(0, obj * v - g['ganancia_mes'])
+        g['margen_bajo'] = (g['ganancia_mes'] + g['suma_bajo']) / v * 100
+        g['margen_todo'] = (g['ganancia_mes'] + g['suma_bajo'] + g['suma_medio']) / v * 100
+    productos = sorted(grupos.values(), key=lambda g: (not g['debajo'], -g['faltan'], -g['ventas_mes']))
 
     def pct(g):
         return g / ventas_mes * 100 if ventas_mes else None
@@ -221,7 +241,9 @@ def diagnosticar(desde: date, hasta: date, cuenta_alias: str = None, items_ml: d
         'faltan_pesos': max(0, obj * ventas_mes - ganancia_mes),
         'margen_bajo_riesgo': pct(ganancia_mes + suma_bajo),
         'margen_con_precio': pct(ganancia_mes + suma_bajo + suma_medio),
-        'acciones': acciones, 'cuotas': cuotas, 'crecer': crecer,
+        'acciones': acciones, 'productos': productos,
+        'generales': [a for a in acciones if not a['item_id']],
+        'cuotas': cuotas, 'crecer': crecer,
         'advertencias': datos['advertencias'],
     }
 

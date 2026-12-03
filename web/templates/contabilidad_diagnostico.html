@@ -37,7 +37,7 @@
       <div class="dg-head">
         Margen: <span class="{{ 'dg-bajo' if (d.margen or 0) < d.objetivo else 'dg-ok' }}">{{ d.margen | pct }}</span>
         · Objetivo: {{ d.objetivo | pct(0) }}
-        {% if d.faltan_pts > 0 %}· Faltan {{ d.faltan_pts | pct }} (≈ {{ d.faltan_pesos | pesos }}/mes){% else %}· ¡Llegás!{% endif %}
+        {% if d.faltan_pts > 0 %}· Faltan {{ '%.1f'|format(d.faltan_pts)|replace('.', ',') }} puntos (≈ {{ d.faltan_pesos | pesos }}/mes){% else %}· ¡Llegás!{% endif %}
       </div>
       {% if d.faltan_pts > 0 %}
       <div class="mt-1">
@@ -56,45 +56,76 @@
   {% for a in d.advertencias if a.nivel != 'critico' %}<div class="cont-sub mt-1">{{ a.texto }}</div>{% endfor %}
 </div>
 
-<h2 style="font-size:var(--text-h4)">Qué corregir</h2>
-<div class="cont-sub mb-2">Ordenado por riesgo de perder ventas y por cuánto suma. Al hacerlo, marcalo: en unos días ves abajo si funcionó.</div>
-<div class="app-card mb-4">
+{% macro fila_accion(a) %}
+  {% set rb = riesgo_badge[a.riesgo] %}
+  <tr class="{{ 'dg-hecha' if a.hecha }}">
+    <td style="width:120px"><span class="badge {{ rb[0] }}">{{ rb[1] }}</span></td>
+    <td><strong>{{ a.accion }}</strong><div class="cont-sub">{{ a.detalle }}
+      {% if a.donde != a.item_id %} · {{ a.donde }}{% endif %}</div></td>
+    <td class="cont-num" style="width:110px">{% if a.impacto %}<strong>+{{ a.impacto | pesos }}</strong>{% else %}—{% endif %}</td>
+    <td style="width:120px">
+      <form method="post" action="{{ url_for('contabilidad.diagnostico_hecha') }}" class="mb-0">
+        <input type="hidden" name="clave" value="{{ a.clave }}">
+        <input type="hidden" name="cuenta" value="{{ cuenta_sel }}">
+        {% if a.hecha %}
+          <span class="cont-sub">Hecha {{ a.hecha.fecha | fecha_corta }}</span>
+          <button name="deshacer" value="1" class="btn btn-link btn-sm p-0">deshacer</button>
+        {% else %}
+          <button class="app-btn app-btn-secondary" title="Ya lo corregí">✓ Hecha</button>
+        {% endif %}
+      </form>
+    </td>
+  </tr>
+{% endmacro %}
+
+{% macro tarjeta(g) %}
+<div class="app-card mb-3">
+  <div class="p-3 pb-2 d-flex flex-wrap justify-content-between gap-2">
+    <div>
+      <strong>{{ g.titulo[:70] }}</strong> {{ mla(g.item_id) }}
+      <div class="mt-1">
+        Margen <strong class="{{ 'dg-bajo' if g.debajo else 'dg-ok' }}">{{ g.margen | pct }}</strong>
+        {% if g.debajo %}<span class="badge app-badge-crit">Debajo del {{ d.objetivo | pct(0) }}</span>
+          · faltan {{ g.faltan | pesos }}/mes{% else %}<span class="badge app-badge-ok">Llega al {{ d.objetivo | pct(0) }}</span>{% endif %}
+        <span class="cont-sub"> · vende {{ g.ventas_mes | pesos }}/mes</span>
+      </div>
+    </div>
+    {% if g.suma_bajo or g.suma_medio %}
+    <div class="text-end">
+      {% if g.suma_bajo %}<div>Con los ajustes de riesgo ninguno/bajo: <strong class="{{ 'dg-ok' if g.margen_bajo >= d.objetivo }}">{{ g.margen_bajo | pct }}</strong></div>{% endif %}
+      {% if g.suma_medio %}<div>Con todos: <strong class="{{ 'dg-ok' if g.margen_todo >= d.objetivo }}">{{ g.margen_todo | pct }}</strong></div>{% endif %}
+    </div>
+    {% endif %}
+  </div>
   <div class="table-responsive">
     <table class="table app-data-table mb-0">
-      <thead><tr>
-        <th>Riesgo de perder ventas</th><th>Qué hacer</th><th>Publicación / dónde</th>
-        <th class="cont-num">Suma por mes</th><th></th>
-      </tr></thead>
-      <tbody>
-      {% for a in d.acciones %}
-        {% set rb = riesgo_badge[a.riesgo] %}
-        <tr class="{{ 'dg-hecha' if a.hecha }}">
-          <td><span class="badge {{ rb[0] }}">{{ rb[1] }}</span></td>
-          <td><strong>{{ a.accion }}</strong><div class="cont-sub">{{ a.detalle }}</div></td>
-          <td>{{ a.titulo[:50] if a.item_id else '' }}
-            <div>{{ mla(a.item_id) }}{% if a.donde != a.item_id %}{% if a.item_id %} · {% endif %}<span class="cont-sub">{{ a.donde }}</span>{% endif %}
-            {% if a.margen is not none %}<span class="cont-sub"> · margen {{ a.margen | pct }}</span>{% endif %}</div></td>
-          <td class="cont-num">{% if a.impacto %}<strong>+{{ a.impacto | pesos }}</strong>{% else %}—{% endif %}</td>
-          <td>
-            <form method="post" action="{{ url_for('contabilidad.diagnostico_hecha') }}" class="mb-0">
-              <input type="hidden" name="clave" value="{{ a.clave }}">
-              <input type="hidden" name="cuenta" value="{{ cuenta_sel }}">
-              {% if a.hecha %}
-                <span class="cont-sub">Hecha {{ a.hecha.fecha | fecha_corta }}</span>
-                <button name="deshacer" value="1" class="btn btn-link btn-sm p-0">deshacer</button>
-              {% else %}
-                <button class="app-btn app-btn-secondary" title="Ya lo corregí">✓ Hecha</button>
-              {% endif %}
-            </form>
-          </td>
-        </tr>
-      {% else %}
-        <tr><td colspan="5" class="cont-sub">Nada para corregir: todos los productos llegan al objetivo.</td></tr>
-      {% endfor %}
-      </tbody>
+      <tbody>{% for a in g.acciones %}{{ fila_accion(a) }}{% endfor %}</tbody>
     </table>
   </div>
 </div>
+{% endmacro %}
+
+{% set debajo = d.productos | selectattr('debajo') | list %}
+{% set llegan = d.productos | rejectattr('debajo') | list %}
+<h2 style="font-size:var(--text-h4)">Debajo del {{ d.objetivo | pct(0) }}: qué ajustar en cada publicación</h2>
+<div class="cont-sub mb-2">Primero las que más plata te hacen perder. El riesgo dice cuánto puede bajar las ventas. Cuando lo hagas, marcalo: abajo ves si funcionó.</div>
+{% for g in debajo %}{{ tarjeta(g) }}{% else %}
+  <div class="app-card p-3 mb-3 cont-sub">Todas las publicaciones llegan al objetivo.</div>
+{% endfor %}
+
+{% if d.generales %}
+<h2 style="font-size:var(--text-h4)">Publicidad que no vendió</h2>
+<div class="app-card mb-4"><div class="table-responsive"><table class="table app-data-table mb-0"><tbody>
+  {% for a in d.generales %}{{ fila_accion(a) }}{% endfor %}
+</tbody></table></div></div>
+{% endif %}
+
+{% if llegan %}
+<details class="mb-4">
+  <summary style="font-size:var(--text-h4);cursor:pointer">Ya llegan al {{ d.objetivo | pct(0) }}, pero pueden sumar ({{ llegan | length }})</summary>
+  <div class="mt-2">{% for g in llegan %}{{ tarjeta(g) }}{% endfor %}</div>
+</details>
+{% endif %}
 
 <h2 style="font-size:var(--text-h4)">Cuotas sin interés, publicación por publicación</h2>
 <div class="cont-sub mb-2">
