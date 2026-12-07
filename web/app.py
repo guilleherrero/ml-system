@@ -19230,6 +19230,20 @@ def api_diagnostico_ml(alias):
         ('orders_search',     'GET /orders/search?seller=... — Órdenes',
             'GET', f'{base}/orders/search',
             {'seller': user_id, 'limit': 1} if user_id else None, headers),
+        ('app_info',          'GET /applications/{client_id} — estado de la app',
+            'GET', f'{base}/applications/{client.account.client_id}', None, headers),
+        ('user_publico',      'GET /users/{id} con token',
+            'GET', f'{base}/users/{user_id}', None, headers),
+        ('items_propios',     'GET /users/{id}/items/search — publicaciones propias',
+            'GET', f'{base}/users/{user_id}/items/search', {'limit': 1}, headers),
+        ('item_sin_token',    'GET /items/MLA1768076579 sin token',
+            'GET', f'{base}/items/MLA1768076579', None, {}),
+        ('item_con_token',    'GET /items/MLA1768076579 con token',
+            'GET', f'{base}/items/MLA1768076579', None, headers),
+        ('preguntas',         'GET /questions/search — preguntas',
+            'GET', f'{base}/questions/search', {'seller_id': user_id, 'limit': 1}, headers),
+        ('mp_balance',        'GET /users/{id}/mercadopago_account/balance',
+            'GET', f'{base}/users/{user_id}/mercadopago_account/balance', None, headers),
     ]
 
     resultados = []
@@ -19257,6 +19271,12 @@ def api_diagnostico_ml(alias):
                 else:
                     body_short = body
                 item['body'] = body_short
+                if key == 'me' and isinstance(body, dict):
+                    # sin datos personales: solo lo que dice si la cuenta tiene restricciones
+                    item['status_cuenta'] = body.get('status')
+                    item['tags'] = body.get('tags')
+                if key == 'app_info' and isinstance(body, dict):
+                    item['body'] = {k: v for k, v in body.items() if 'secret' not in k.lower()}
             except Exception:
                 item['body'] = (r.text or '')[:500]
             # Diagnostico humano
