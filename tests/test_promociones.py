@@ -8,7 +8,6 @@ si sobra o falta uno.
 
 import os
 import sys
-from datetime import date
 
 import pytest
 
@@ -95,26 +94,6 @@ def test_cupon_no_soportado():
         pm.body_para_sumar('SELLER_COUPON_CAMPAIGN', 'C-2')
 
 
-# ── fechas ───────────────────────────────────────────────────────────────────
-
-HOY = date(2026, 10, 7)
-
-
-def test_fechas_ok_14_dias_justos():
-    assert pm.validar_fechas('2026-10-07', '2026-10-20', HOY)
-
-
-@pytest.mark.parametrize('desde,hasta', [
-    ('2026-10-06', '2026-10-10'),   # empieza ayer
-    ('2026-10-10', '2026-10-09'),   # termina antes de empezar
-    ('2026-10-07', '2026-10-21'),   # 15 días
-    ('mañana', '2026-10-09'),
-])
-def test_fechas_invalidas(desde, hasta):
-    with pytest.raises(ValueError):
-        pm.validar_fechas(desde, hasta, HOY)
-
-
 # ── paginación y reintento ───────────────────────────────────────────────────
 
 def test_items_pagina_con_search_after():
@@ -142,50 +121,9 @@ def test_sumar_no_reintenta_otros_errores():
 
 # ── margen ───────────────────────────────────────────────────────────────────
 
-def test_margen_con_precio_de_la_promo():
-    items = [{'id': 'MLA1', 'status': 'candidate', 'price': 0, 'original_price': 10000,
-              'suggested_discounted_price': 8000}]
-    det = {'MLA1': {'title': 'Faja', 'listing_type_id': 'gold_special', 'available_quantity': 5}}
-    out = pm.enriquecer(items, det, {'MLA1': {'costo': 4000}}, lambda lt: 0.30)[0]
-    # 10000*0.7-4000 = 3000 → 30%; 8000*0.7-4000 = 1600 → 20%
-    assert out['margen_lista_pct'] == 30.0
-    assert out['margen_promo_pct'] == 20.0
-    assert out['sugerido'] == 8000
-
-
-def test_sin_costo_no_inventa_margen():
-    items = [{'id': 'MLA2', 'status': 'candidate', 'price': 0, 'original_price': 1000}]
-    out = pm.enriquecer(items, {}, {}, lambda lt: 0.3)[0]
-    assert out['margen_promo_pct'] is None and out['costo'] is None
-
-
 def test_error_legible_saca_el_mensaje_de_ml():
     e = MLApiError('POST /x failed: {"message":"Errors","cause":[{"error_message":"The discounted price is not credible."}]}', 400)
     assert pm.error_legible(e) == 'The discounted price is not credible.'
-
-
-# ── plantillas ───────────────────────────────────────────────────────────────
-
-def test_plantilla_guarda_porcentaje_y_se_borra(monkeypatch):
-    store = {}
-    monkeypatch.setattr(pm, 'db_load', lambda p: store.get(p))
-    monkeypatch.setattr(pm, 'db_save', lambda p, d: store.__setitem__(p, d))
-    p = pm.guardar_plantilla('Cuenta 1', 'Hot Sale', 'DEAL',
-                             [{'id': 'MLA1', 'titulo': 'Faja', 'descuento_pct': 12.345},
-                              {'titulo': 'sin id'}])
-    assert p['items'] == [{'id': 'MLA1', 'titulo': 'Faja', 'descuento_pct': 12.35}]
-    assert pm.cargar_plantillas('Cuenta 1')[0]['id'] == p['id']
-    assert pm.borrar_plantilla('Cuenta 1', p['id'])
-    assert pm.cargar_plantillas('Cuenta 1') == []
-
-
-def test_cofondeada_el_margen_usa_lo_que_cobra_el_vendedor():
-    # Lista 10000, ML pone 5% y el vendedor 15%: el comprador paga 8000 pero
-    # el vendedor cobra 8500. 8500*0.7-4000 = 1950 → 22.9%
-    items = [{'id': 'MLA1', 'status': 'candidate', 'price': 8000, 'original_price': 10000,
-              'meli_percentage': 5, 'seller_percentage': 15}]
-    out = pm.enriquecer(items, {}, {'MLA1': {'costo': 4000}}, lambda lt: 0.30)[0]
-    assert out['margen_promo_pct'] == 22.9
 
 
 @pytest.mark.parametrize('malo', ['../../items/MLA1', 'MLA1/../x', 'MLA1?x=1', '', None])
@@ -210,9 +148,7 @@ def test_completar_limites_toma_tope_y_sugerido_del_item():
     assert crudos[0]['max_discounted_price'] == 67500
     assert crudos[0]['original_price'] == 75000
     assert 'max_discounted_price' not in crudos[1]
-    # el precio por defecto pasa a ser el sugerido de ML, no el "price" de la lista
-    e = pm.enriquecer(crudos[:1], {}, {}, lambda lt: 0.2)[0]
-    assert e['sugerido'] == 63750 and e['max_price'] == 67500
+    assert crudos[0]['suggested_discounted_price'] == 63750
 
 
 def test_precio_meli_mas_bajo_que_la_promo():

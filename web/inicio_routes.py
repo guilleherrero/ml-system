@@ -15,6 +15,7 @@ Rutas del Inicio (Blueprint). La portada `/` es esta pantalla; "Hoy" pasó a
 """
 import re
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 
 from flask import Blueprint, jsonify, render_template, request
 
@@ -171,12 +172,33 @@ def _apodos(client, ids, cache={}):  # noqa: B006 — cache de proceso a propós
     return out
 
 
+def _promos_listas(alias):
+    """Planes de Promociones (suba + descuento) cuyo descuento ya toca aplicar."""
+    from modules import promos_sugerencias as ps
+    try:
+        listas = ps.recordatorios(alias)
+    except Exception:
+        return []
+    hoy = ini.hoy_ar()
+    out = []
+    for e in listas:
+        dias = (hoy - date.fromisoformat(e['fecha_promo'])).days
+        out.append({'key': f'promo:{alias}:{e["id"]}', 'tipo': 'promo', 'alias': alias, 'id': e['id'],
+                    'cliente': 'Plan de precio',
+                    'texto': f'El precio nuevo ya lleva {ps.DIAS_ESPERA_SUBA + dias} días: toca aplicar el descuento '
+                             f'({ps._plata(e["lista_nueva"])} → {ps._plata(e["deal"])}).',
+                    'producto': e.get('titulo') or '', 'item_id': e.get('item_id'), 'horas': dias * 24.0,
+                    'urgencia': 'amarillo', 'url': f'/promociones/{alias}', 'cta': 'Aplicar descuento'})
+    return out
+
+
 def _pendientes_de(alias, archivados):
     from modules import postventa as pv
+    promos = _promos_listas(alias)
     try:
         c = _client(alias)
     except Exception as e:
-        return [], [f'preguntas de {alias}: {str(e)[:150]}', f'reclamos de {alias}: {str(e)[:150]}']
+        return promos, [f'preguntas de {alias}: {str(e)[:150]}', f'reclamos de {alias}: {str(e)[:150]}']
     errores = []
     try:
         preguntas = pv.preguntas_sin_responder(c)
@@ -187,7 +209,7 @@ def _pendientes_de(alias, archivados):
     except Exception as e:
         reclamos, _ = [], errores.append(f'reclamos de {alias}: {str(e)[:150]}')
     apodos = _apodos(c, [q.get('comprador_id') for q in preguntas])
-    return ini.armar_pendientes(alias, preguntas, reclamos, archivados, apodos), errores
+    return ini.armar_pendientes(alias, preguntas, reclamos, archivados, apodos) + promos, errores
 
 
 @bp.route('/inicio/api/pendientes')

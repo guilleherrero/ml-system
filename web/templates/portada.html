@@ -67,7 +67,7 @@
 .in-pend .cuerpo{flex:1;min-width:14rem}
 .in-pend .cab{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;font-size:.8rem}
 .in-pend .tipo{font-weight:800;font-size:.72rem;text-transform:uppercase;letter-spacing:.03em}
-.tipo.reclamo{color:var(--color-critical-500)} .tipo.pregunta{color:var(--color-info-600)}
+.tipo.reclamo{color:var(--color-critical-500)} .tipo.pregunta{color:var(--color-info-600)} .tipo.promo{color:var(--color-warning-700)}
 .in-pend .cli{font-weight:700}
 .in-pend .txt{font-size:.88rem;margin-top:.2rem}
 .in-pend .prod{font-size:.76rem;color:var(--app-muted);margin-top:.15rem}
@@ -416,16 +416,16 @@ function pintarPendientes() {
     <div class="in-pend" id="pd-${esc(x.key)}">
       <span class="dot ${x.urgencia}" title="${URG_TXT[x.urgencia]}"></span>
       <div class="cuerpo">
-        <div class="cab"><span class="tipo ${x.tipo}">${x.tipo}</span><span class="cli">${esc(x.cliente)}</span>
+        <div class="cab"><span class="tipo ${x.tipo}">${x.tipo === 'promo' ? 'promoción' : x.tipo}</span><span class="cli">${esc(x.cliente)}</span>
           ${CUENTAS.length > 1 && !CUENTA ? `<span class="flat">${esc(x.alias)}</span>` : ''}</div>
         <div class="txt">${x.tipo === 'pregunta' ? '“' + esc(corto(x.texto)) + '”' : esc(corto(x.texto))}</div>
         ${x.producto ? `<div class="prod"><i class="bi bi-box me-1"></i>${x.item_id ? `<a class="link-ficha" href="/publicacion/${enc(x.alias)}/${esc(x.item_id)}">${esc(x.producto)}</a>` : esc(x.producto)}</div>` : ''}
       </div>
       <div class="lado">
-        <span class="espera ${x.urgencia}">Esperando ${espera(x.horas)}</span>
+        <span class="espera ${x.urgencia}">${x.tipo === 'promo' ? (x.horas ? 'Desde hace ' + espera(x.horas) : 'Desde hoy') : 'Esperando ' + espera(x.horas)}</span>
         <div class="acc">
           <a class="btn btn-sm btn-primary" href="${esc(x.url)}">${esc(x.cta)}</a>
-          <button class="btn btn-sm btn-outline-secondary" onclick="resolver('${esc(x.key)}')"><i class="bi bi-check2 me-1"></i>Marcar como resuelto</button>
+          ${x.tipo === 'promo' ? '' : `<button class="btn btn-sm btn-outline-secondary" onclick="resolver('${esc(x.key)}')"><i class="bi bi-check2 me-1"></i>Marcar como resuelto</button>`}
         </div>
       </div>
     </div>`).join('');

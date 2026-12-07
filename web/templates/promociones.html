@@ -1,609 +1,562 @@
 {% extends "base.html" %}
-{% set tema_listo = true %}{# diseño nuevo: soporta oscuro y claro #}
-{% block title %} — Promociones {{ alias }}{% endblock %}
+{% set tema_listo = true %}
+{% block title %} — Promociones{% endblock %}
 
 {% block content %}
 <style>
-.pr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:.9rem}
-.pr-card{background:var(--color-neutral-0);border:1px solid var(--color-neutral-200);
-  border-radius:12px;padding:.9rem 1rem;display:flex;flex-direction:column;gap:.45rem}
-.pr-card.terminada{opacity:.55}
-.pr-card .nombre{font-weight:700;color:var(--app-text);font-size:.95rem;line-height:1.3}
-.pr-card .meta{font-size:.75rem;color:var(--color-neutral-600)}
-.pr-card .nums{display:flex;gap:1rem;font-size:.8rem}
-.pr-card .nums b{font-size:1.05rem}
-.pr-tag{font-size:.62rem;font-weight:800;padding:2px 8px;border-radius:10px;
-  text-transform:uppercase;letter-spacing:.04em;background:var(--color-info-100);color:var(--color-info-700);
-  align-self:flex-start}
-.pr-tag.aceptar{background:var(--color-success-100);color:var(--color-success-700)}
-.pr-tag.propia{background:var(--color-warning-100);color:var(--color-warning-700)}
-.pr-tag.no_soportado{background:var(--color-neutral-100);color:var(--color-neutral-600)}
-.pr-toolbar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:.75rem}
-.pr-toolbar .form-control,.pr-toolbar .form-select{width:auto;font-size:.82rem}
-.pr-table{font-size:.8rem}
-.pr-table td{vertical-align:middle}
-.pr-table img{width:40px;height:40px;object-fit:contain;border-radius:6px;background:#fff}
-.pr-table .tit{max-width:340px;font-weight:600;color:var(--app-text)}
-.pr-table .sub{font-size:.7rem;color:var(--color-neutral-600)}
-.pr-table input.precio{width:105px}
-.pr-table input.stockr{width:70px}
-.pr-m{font-weight:700;padding:2px 7px;border-radius:9px;white-space:nowrap;font-size:.75rem}
-.pr-m.ok{background:var(--color-success-100);color:var(--color-success-700)}
-.pr-m.bajo{background:var(--color-warning-100);color:var(--color-warning-700)}
-.pr-m.perdida{background:var(--color-critical-100);color:var(--color-critical-700)}
-.pr-m.sin_precio{background:var(--color-neutral-100);color:var(--color-neutral-600)}
-.pr-m.sin_costo{background:var(--color-neutral-100);color:var(--color-neutral-600)}
-.pr-fuera{color:var(--color-critical-700);font-size:.68rem;font-weight:700}
-.pr-res-ok{color:var(--color-success-700);font-weight:700}
-.pr-res-err{color:var(--color-critical-700);font-size:.72rem}
-.pr-footer{position:sticky;bottom:0;background:var(--color-neutral-0);
-  border-top:1px solid var(--color-neutral-200);padding:.7rem 1rem;margin:0 -1rem;
-  display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;z-index:5}
-.pr-footer .resumen{flex:1;min-width:14rem;font-size:.82rem}
-.pr-vacio{padding:2rem;text-align:center;color:var(--color-neutral-600)}
-.sin-meli .meli-col{display:none}
+.pr-tabs{display:flex;gap:.3rem;border-bottom:1px solid var(--app-border);margin-bottom:1rem}
+.pr-tabs button{border:0;background:none;padding:.55rem 1rem;font-weight:700;color:var(--app-text-2);border-bottom:2px solid transparent;margin-bottom:-1px}
+.pr-tabs button.on{color:var(--app-text);border-bottom-color:var(--app-text)}
+.pr-tabs .n{font-size:.7rem;background:var(--app-surface-2);border-radius:999px;padding:1px 7px;margin-left:.3rem}
+.pr-act{display:flex;gap:.5rem;align-items:center;font-size:.78rem;color:var(--app-muted);flex-wrap:wrap}
+.pr-barra{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:.9rem}
+.pr-barra .form-select,.pr-barra .form-control{width:auto;font-size:.82rem}
+.pr-barra .buscar{flex:1 1 220px;min-width:180px}
+.pr-sec{font-size:.78rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--app-text-2);margin:.2rem 0 .5rem}
+.pr-promos{border:1px solid var(--app-border);border-radius:var(--radius-card);background:var(--app-surface);margin-bottom:1.1rem;overflow-x:auto}
+.pr-promos table{width:100%;font-size:.82rem;border-collapse:collapse;min-width:640px}
+.pr-promos th{font-size:.72rem;color:var(--app-text-2);font-weight:700;text-align:left;padding:.5rem .7rem;border-bottom:1px solid var(--app-border)}
+.pr-promos td{padding:.5rem .7rem;border-bottom:1px solid var(--app-border);vertical-align:middle}
+.pr-promos tr:last-child td{border-bottom:0}
+.pr-promos tr.clic{cursor:pointer} .pr-promos tr.clic:hover td{background:var(--app-surface-2)}
+.pr-promos tr.sel td{background:var(--app-surface-2)}
+.pr-lista{display:flex;flex-direction:column;gap:.6rem}
+.pr-card{border:1px solid var(--app-border);background:var(--app-surface);border-radius:var(--radius-card);padding:.75rem .85rem;
+  display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:.85rem}
+.pr-card.gris{opacity:.55;background:var(--app-surface-2)}
+.pr-card img,.pr-card .sinimg{width:64px;height:64px;object-fit:contain;background:#fff;border-radius:var(--radius-sm)}
+.pr-card .sinimg{display:flex;align-items:center;justify-content:center;color:var(--app-muted);background:var(--app-surface-2)}
+.pr-card .tit{font-weight:600;font-size:.88rem;line-height:1.25}
+.pr-card .meta{font-size:.76rem;color:var(--app-muted);margin-top:.15rem;display:flex;gap:.6rem;flex-wrap:wrap}
+.pr-card .precios{font-size:.95rem;margin:.35rem 0 .1rem;display:flex;flex-wrap:wrap;gap:.35rem;align-items:baseline}
+.pr-card .precios .de{color:var(--app-muted);text-decoration:line-through}
+.pr-card .precios b{font-size:1.02rem}
+.pr-card .marg{font-size:.78rem;color:var(--app-text-2)}
+.pr-card .porque{font-size:.8rem;color:var(--app-text-2);margin:.35rem 0 0;padding-left:1rem}
+.pr-card .porque li{margin-bottom:.1rem}
+.pr-card .btns{display:flex;flex-direction:column;gap:.3rem;min-width:120px}
+.pr-card .motivo-gris{font-weight:700;color:var(--app-text-2);font-size:.85rem;margin-top:.3rem}
+.chip{display:inline-block;font-size:.66rem;font-weight:800;text-transform:uppercase;border-radius:var(--radius-sm);padding:1px 6px;background:var(--color-info-100);color:var(--color-info-700)}
+.chip.comb{background:var(--color-warning-100);color:var(--color-warning-700)}
+.chip.ml{background:var(--color-success-100);color:var(--color-success-700)}
+.pr-etapas{display:flex;flex-wrap:wrap;gap:.3rem;align-items:stretch;margin:.4rem 0}
+.pr-etapa{border:1px solid var(--app-border);border-radius:var(--radius-sm);padding:.3rem .55rem;font-size:.76rem;min-width:110px}
+.pr-etapa .l{color:var(--app-muted)} .pr-etapa .v{font-weight:800;font-size:.92rem} .pr-etapa .m{color:var(--app-text-2)}
+.pr-etapa.fin{border-color:var(--app-text)}
+.pr-flecha{display:flex;align-items:center;color:var(--app-muted)}
+.pr-comp{position:relative;height:26px;margin:.5rem 0 .2rem;max-width:420px}
+.pr-comp .barra{position:absolute;top:11px;height:4px;background:var(--app-surface-2);border-radius:2px;left:0;right:0}
+.pr-comp .rango{position:absolute;top:11px;height:4px;background:var(--app-border);border-radius:2px}
+.pr-comp .pt{position:absolute;top:5px;width:3px;height:16px;border-radius:2px;transform:translateX(-1px)}
+.pr-comp-ley{font-size:.7rem;color:var(--app-muted);display:flex;gap:.7rem;flex-wrap:wrap}
+.pr-comp-ley i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:3px}
+.pr-plan{font-size:.78rem;margin:.3rem 0 0;padding-left:1.1rem}
+.pr-proy{margin-top:.45rem}
+.pr-proy summary{font-size:.78rem;color:var(--app-text-2);cursor:pointer}
+.pr-tabla{width:100%;font-size:.8rem;border-collapse:collapse;margin:.4rem 0}
+.pr-tabla th,.pr-tabla td{padding:.3rem .5rem;border-bottom:1px solid var(--app-border);text-align:right}
+.pr-tabla th:first-child,.pr-tabla td:first-child{text-align:left}
+.pr-res{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;margin-bottom:1rem}
+.pr-kpi{border:1px solid var(--app-border);border-radius:var(--radius-card);padding:.7rem .9rem;background:var(--app-surface)}
+.pr-kpi .l{font-size:.76rem;color:var(--app-text-2)} .pr-kpi .n{font-size:1.5rem;font-weight:800;letter-spacing:-.02em}
+.pr-kpi .s{font-size:.72rem;color:var(--app-muted)}
+.pr-item{border:1px solid var(--app-border);background:var(--app-surface);border-radius:var(--radius-card)}
+.pr-cab{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:.8rem;align-items:center;padding:.65rem .8rem;cursor:pointer;
+  background:none;border:0;width:100%;text-align:left;color:var(--app-text)}
+.pr-cab img,.pr-cab .sinimg{width:64px;height:64px;object-fit:contain;background:#fff;border-radius:var(--radius-sm)}
+.pr-cab .sinimg{display:flex;align-items:center;justify-content:center;color:var(--app-muted);background:var(--app-surface-2)}
+.pr-cab .tit{font-weight:600;font-size:.88rem;line-height:1.25}
+.pr-cab .meta{font-size:.76rem;color:var(--app-muted);margin-top:.2rem;display:flex;gap:.6rem;flex-wrap:wrap}
+.pr-chips{display:flex;flex-direction:column;gap:.25rem;align-items:flex-end}
+.pr-est{font-weight:800;font-size:.75rem;border-radius:999px;padding:2px 10px;white-space:nowrap;background:var(--app-surface-2);color:var(--app-text-2)}
+.pr-est.activa{background:var(--color-info-100);color:var(--color-info-700)}
+.pr-est.lista{background:var(--color-warning-100);color:var(--color-warning-700)}
+.pr-est.funciona{background:var(--color-success-100);color:var(--color-success-700)}
+.pr-est.no_funciona{background:var(--color-critical-100);color:var(--color-critical-700)}
+.pr-det{border-top:1px solid var(--app-border);padding:.8rem 1rem 1rem}
+.pr-graf{position:relative;height:200px}
+.pr-banner{border:1px solid var(--color-warning-400,#e0b252);background:var(--color-warning-100);color:var(--color-warning-700);
+  border-radius:var(--radius-card);padding:.7rem .9rem;margin-bottom:1rem;font-size:.85rem;display:flex;gap:.7rem;align-items:center;flex-wrap:wrap}
+.up{color:var(--color-success-500)} .down{color:var(--color-critical-500)} .flat{color:var(--app-muted)}
+.pr-vacio{padding:1.6rem .5rem;text-align:center;color:var(--app-muted);border:1px dashed var(--app-border);border-radius:var(--radius-card)}
+.pr-error{padding:.8rem 1rem;border:1px solid var(--color-critical-400);border-radius:var(--radius-ctl);color:var(--color-critical-700);background:var(--color-critical-100);font-size:.85rem}
+.pr-aviso{font-size:.76rem;color:var(--app-muted)}
+.pr-prog{height:6px;background:var(--app-surface-2);border-radius:999px;overflow:hidden;margin:.6rem auto;max-width:320px}
+.pr-prog div{height:100%;background:var(--app-text);transition:width .4s}
+.esq{background:linear-gradient(90deg,var(--app-surface-2),var(--app-surface),var(--app-surface-2));background-size:200% 100%;animation:esq 1.2s infinite linear;border-radius:var(--radius-card)}
+@keyframes esq{to{background-position:-200% 0}}
+@media (max-width:700px){
+  .pr-card{grid-template-columns:52px minmax(0,1fr)} .pr-card img,.pr-card .sinimg{width:52px;height:52px}
+  .pr-card .btns{grid-column:1 / -1;flex-direction:row;min-width:0;flex-wrap:wrap}
+  .pr-cab{grid-template-columns:52px minmax(0,1fr)} .pr-cab img,.pr-cab .sinimg{width:52px;height:52px}
+  .pr-chips{grid-column:1 / -1;flex-direction:row;align-items:flex-start}
+  .pr-barra .form-select{flex:1 1 45%}
+  .pr-flecha{display:none}
+}
 </style>
 
 <div class="page-header">
   <div>
     <h1><i class="bi bi-percent me-2 text-primary"></i>Promociones</h1>
-    <div class="sub">{{ alias }} — campañas en las que podés participar, tus campañas
-      propias y plantillas para repetirlas. Todo se aplica directo en Mercado Libre.</div>
+    <div class="sub">A qué promociones conviene sumar cada publicación (nunca debajo del {{ margen_min or 35 }} % de margen) y cómo les fue a las que aplicaste.</div>
+  </div>
+  <div class="pr-act">
+    {% if cuentas|length > 1 %}
+    <select class="form-select form-select-sm" style="width:auto" onchange="location.href='/promociones/'+encodeURIComponent(this.value)+(TAB==='resultados'?'?tab=resultados':'')">
+      {% for c in cuentas %}<option value="{{ c }}" {{ 'selected' if c == alias }}>{{ c }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <span id="act"></span>
+    <button id="btn-act" class="btn btn-sm btn-outline-secondary" onclick="actualizar()"><i class="bi bi-arrow-clockwise"></i> Actualizar</button>
   </div>
 </div>
 
-<!-- ── Vista: pestañas ──────────────────────────────────────────── -->
-<div id="vista-lista">
-  <ul class="nav nav-tabs mb-3" role="tablist">
-    <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-disp" type="button">Disponibles</button></li>
-    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-plant" type="button">Plantillas <span id="n-plant" class="badge bg-secondary"></span></button></li>
-    <li class="nav-item"><button class="nav-link" id="btn-tab-propia" data-bs-toggle="tab" data-bs-target="#tab-propia" type="button">Crear propia</button></li>
-  </ul>
-
-  <div class="tab-content">
-    <div class="tab-pane fade show active" id="tab-disp">
-      <div class="pr-toolbar">
-        <label class="visually-hidden" for="f-tipo">Tipo</label>
-        <select id="f-tipo" class="form-select"><option value="">Todos los tipos</option></select>
-        <div class="form-check ms-2">
-          <input class="form-check-input" type="checkbox" id="f-terminadas">
-          <label class="form-check-label small" for="f-terminadas">Mostrar terminadas</label>
-        </div>
-        <button class="btn btn-sm btn-outline-secondary ms-auto" onclick="cargarLista()"><i class="bi bi-arrow-clockwise"></i> Actualizar</button>
-      </div>
-      <div id="lista-promos" class="pr-grid"><div class="pr-vacio">Cargando campañas…</div></div>
-    </div>
-
-    <div class="tab-pane fade" id="tab-plant">
-      <p class="small text-muted">Cada vez que sumás productos desde acá se guarda una plantilla con
-        los productos y el % de descuento. El % se aplica sobre el precio que tenga el producto
-        el día que la repetís.</p>
-      <div id="lista-plant" class="pr-grid"></div>
-    </div>
-
-    <div class="tab-pane fade" id="tab-propia">
-      <div class="app-card" style="max-width:560px">
-        <div class="mb-3">
-          <div class="form-check">
-            <input class="form-check-input" type="radio" name="np-tipo" id="np-camp" value="SELLER_CAMPAIGN" checked>
-            <label class="form-check-label" for="np-camp"><b>Campaña del vendedor</b> — agrupa productos bajo un nombre, cada uno con su %.</label>
-          </div>
-          <div class="form-check">
-            <input class="form-check-input" type="radio" name="np-tipo" id="np-desc" value="PRICE_DISCOUNT">
-            <label class="form-check-label" for="np-desc"><b>Descuento individual</b> — descuentos sueltos por producto (5% a 80%).</label>
-          </div>
-        </div>
-        <div class="mb-3" id="np-nombre-wrap">
-          <label class="form-label small" for="np-nombre">Nombre de la campaña</label>
-          <input id="np-nombre" class="form-control" maxlength="60" placeholder="Ej: Semana de la faja">
-        </div>
-        <div class="row g-2 mb-2">
-          <div class="col"><label class="form-label small" for="np-desde">Desde</label><input id="np-desde" type="date" class="form-control"></div>
-          <div class="col"><label class="form-label small" for="np-hasta">Hasta</label><input id="np-hasta" type="date" class="form-control"></div>
-        </div>
-        <div class="small text-muted mb-3">Mercado Libre permite como máximo 14 días y pide reputación verde.</div>
-        <div id="np-plantilla" class="alert alert-info small py-2" style="display:none"></div>
-        <button class="btn btn-primary" onclick="elegirProductosPropia()">Elegir productos <i class="bi bi-arrow-right"></i></button>
-      </div>
-    </div>
-  </div>
+{% if not cuentas %}
+<div class="pr-vacio">No hay cuentas de Mercado Libre conectadas.</div>
+{% else %}
+<div id="banner"></div>
+<div class="pr-tabs">
+  <button id="t-sugerencias" onclick="verTab('sugerencias')">Sugerencias <span class="n" id="n-sugerencias">…</span></button>
+  <button id="t-resultados" onclick="verTab('resultados')">Resultados <span class="n" id="n-resultados">…</span></button>
 </div>
 
-<!-- ── Vista: productos de una promo ────────────────────────────── -->
-<div id="vista-panel" style="display:none">
-  <button class="btn btn-sm btn-link px-0 mb-2" onclick="volver()"><i class="bi bi-arrow-left"></i> Volver</button>
-  <div class="app-card mb-3">
-    <div class="d-flex flex-wrap gap-2 align-items-center">
-      <span id="p-tag" class="pr-tag"></span>
-      <h2 id="p-nombre" class="h5 m-0"></h2>
-    </div>
-    <div id="p-meta" class="small text-muted mt-1"></div>
-    <div id="p-aviso" class="small mt-2"></div>
-  </div>
-
-  <div class="pr-toolbar">
-    <label class="visually-hidden" for="q">Buscar</label>
-    <input id="q" class="form-control" placeholder="Buscar título, SKU o MLA…" style="min-width:16rem" oninput="pintar()">
-    <label class="visually-hidden" for="f-estado">Estado</label>
-    <select id="f-estado" class="form-select" onchange="pintar()">
-      <option value="">Todos</option><option value="candidate">Para sumar</option><option value="adentro">Ya adentro</option>
+<div id="p-sugerencias">
+  <div class="pr-sec">Promociones disponibles</div>
+  <div id="s-promos" class="pr-promos"><div class="esq" style="height:120px"></div></div>
+  <div class="pr-sec">Qué publicaciones sumar</div>
+  <div class="pr-barra">
+    <input id="f-q" class="form-control form-control-sm buscar" placeholder="Buscar publicación por título o MLA…" oninput="buscarLuego()">
+    <select id="f-tipo" class="form-select form-select-sm" onchange="cargarSugerencias()">
+      <option value="">Todos los tipos de promoción</option>
+      {% for k, n in tipos %}<option value="{{ k }}">{{ n }}</option>{% endfor %}
     </select>
-    <label class="visually-hidden" for="f-margen">Margen</label>
-    <select id="f-margen" class="form-select" onchange="pintar()">
-      <option value="">Cualquier margen</option><option value="ok">Margen sano</option>
-      <option value="bajo">Margen bajo</option><option value="perdida">En pérdida</option><option value="sin_costo">Sin costo cargado</option>
+    <select id="f-res" class="form-select form-select-sm" onchange="cargarSugerencias()">
+      <option value="">Todos los resultados</option><option value="gana">Ganancia proyectada positiva</option>
+      <option value="pierde">Ganancia proyectada negativa</option><option value="no_cumple">No cumplen el {{ margen_min or 35 }} % (en gris)</option>
     </select>
-    <div class="form-check">
-      <input class="form-check-input" type="checkbox" id="f-stock" onchange="pintar()">
-      <label class="form-check-label small" for="f-stock">Con stock</label>
-    </div>
-    <div class="input-group input-group-sm ms-auto" style="width:auto" id="masivo-wrap">
-      <button class="btn btn-outline-primary" onclick="aplicarRef('max_price')" title="El menor descuento que Mercado Libre acepta en cada producto">Mínimo ML</button>
-      <button class="btn btn-outline-primary me-2" onclick="aplicarRef('sugerido')" title="El descuento que sugiere Mercado Libre para cada producto">Sugerido ML</button>
-      <label class="input-group-text" for="pct-masivo">% desc.</label>
-      <input id="pct-masivo" type="number" min="1" max="80" step="0.5" class="form-control" style="width:80px" value="10">
-      <button class="btn btn-outline-primary" onclick="aplicarPctMasivo()">Aplicar a seleccionados</button>
-    </div>
-    <div class="input-group input-group-sm" style="width:auto" id="meli-wrap" title="Precio para compradores Meli+: el de la promo con un descuento extra. Cada producto se calcula sobre su propio precio.">
-      <label class="input-group-text" for="meli-extra">Meli+ % extra</label>
-      <input id="meli-extra" type="number" min="0" max="50" step="0.5" class="form-control" style="width:70px" value="5" onchange="guardarMeli()">
-      <button class="btn btn-outline-primary" onclick="aplicarMeliMasivo()">Aplicar a seleccionados</button>
-    </div>
   </div>
+  <div id="s-aviso" class="pr-aviso mb-2"></div>
+  <div id="s-lista" class="pr-lista">{% for i in range(4) %}<div class="esq" style="height:110px"></div>{% endfor %}</div>
+  <div id="s-mas" class="text-center mt-2"></div>
+</div>
 
-  <div class="app-card p-0" style="overflow-x:auto">
-    <table class="table table-hover pr-table mb-0" id="tabla-promo">
-      <thead><tr>
-        <th><input type="checkbox" class="form-check-input" id="sel-todos" aria-label="Seleccionar todos los visibles" onchange="selTodos(this.checked)"></th>
-        <th></th><th>Producto</th><th class="text-end">Stock</th><th class="text-end">Precio hoy</th>
-        <th>Precio promo</th><th class="meli-col">Precio Meli+</th><th class="text-end">Desc.</th><th>Margen</th><th>Estado</th>
-      </tr></thead>
-      <tbody id="tbody"><tr><td colspan="10" class="pr-vacio">Cargando productos…</td></tr></tbody>
-    </table>
-  </div>
+<div id="p-resultados" style="display:none">
+  <div id="r-res" class="pr-res"></div>
+  <div id="r-lista" class="pr-lista">{% for i in range(3) %}<div class="esq" style="height:86px"></div>{% endfor %}</div>
+</div>
+{% endif %}
 
-  <div class="pr-footer">
-    <div class="resumen" id="resumen"></div>
-    <button class="btn btn-sm btn-outline-secondary" onclick="guardarSeleccionComoPlantilla()"><i class="bi bi-bookmark"></i> Guardar como plantilla</button>
-    <button class="btn btn-sm btn-outline-danger" id="btn-quitar" onclick="quitarSeleccionados()"><i class="bi bi-x-circle"></i> Quitar</button>
-    <button class="btn btn-sm btn-primary" id="btn-sumar" onclick="sumarSeleccionados()"><i class="bi bi-check2-circle"></i> Sumar</button>
-  </div>
+<div class="modal fade" id="confirmar" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title" id="cf-tit"></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body" id="cf-cuerpo"></div>
+    <div class="modal-footer">
+      <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+      <button class="btn btn-primary" id="cf-ok">Sí, aplicar en Mercado Libre</button>
+    </div>
+  </div></div>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-const ALIAS = {{ alias|tojson }};
-const MARGEN_MIN = {{ margen_min_pct|tojson }};
-const LOTE = 25;
-const ADENTRO = ['started', 'pending'];
-const ESTADOS = {candidate:'Para sumar', started:'Activa', pending:'Programada', finished:'Terminada'};
-let PROMOS = [], PLANTILLAS = [];
-let P = null;   // panel abierto: {tipo, modo, promo, propia, items, sel, prefill}
-
+const ALIAS = {{ alias|tojson }}, DIAS_ESPERA = {{ (dias_espera or 7)|tojson }};
+let TAB = {{ tab|tojson }}, SUGS = [], PROMOS = [], LISTAS = [], ENTRADAS = [], METRICAS = {}, ABIERTO = null, GRAF = null;
+let T_BUSCAR = null, T_POLL = null, PEDIDO = 0, MOSTRAR = 40;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const money = n => (n || n === 0) ? '$' + Math.round(n).toLocaleString('es-AR') : '—';
-const fecha = s => s ? new Date(s).toLocaleDateString('es-AR', {day:'2-digit', month:'2-digit'}) : '';
-const hoyISO = (d = 0) => { const x = new Date(); x.setDate(x.getDate() + d); return x.toLocaleDateString('en-CA'); };
+const money = n => n == null ? '—' : '$' + Math.round(n).toLocaleString('es-AR');
+const num = (n, d = 0) => n == null ? '—' : Number(n).toLocaleString('es-AR', {maximumFractionDigits: d});
+const pct = (n, d = 0) => n == null ? '—' : (n * 100).toLocaleString('es-AR', {minimumFractionDigits: d, maximumFractionDigits: d}) + ' %';
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const hora = iso => iso ? new Date(iso + '-03:00').toLocaleString('es-AR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '';
+const fecha = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '';
+const rango = (a, b) => a && b ? `${fecha(a)} al ${fecha(b)}` : a ? 'desde ' + fecha(a) : '—';
+const img = u => u ? `<img src="${esc(u)}" alt="" loading="lazy">` : '<div class="sinimg"><i class="bi bi-image"></i></div>';
 
-async function api(url, body) {
-  const r = await fetch(url, body ? {method:'POST', headers:{'Content-Type':'application/json'},
-                                     body: JSON.stringify({alias: ALIAS, ...body})} : {});
-  let j; try { j = await r.json(); } catch { j = {ok:false, error:'Respuesta inválida del servidor (' + r.status + ')'}; }
-  return j;
+async function pedir(url, opts) {
+  try { const r = await fetch(url, opts); return await r.json(); }
+  catch (e) { return {ok: false, error: 'Sin conexión con el servidor'}; }
+}
+const post = (url, datos) => pedir(url, {method: 'POST', body: new URLSearchParams({alias: ALIAS, ...datos})});
+const errorHtml = (txt, fn) => `<div class="pr-error">${esc(txt)} <button class="btn btn-sm btn-link p-0 ms-2" onclick="${fn}">Reintentar</button></div>`;
+
+function verTab(t) {
+  TAB = t;
+  for (const k of ['sugerencias', 'resultados']) {
+    $('t-' + k).classList.toggle('on', t === k);
+    $('p-' + k).style.display = t === k ? '' : 'none';
+  }
+  history.replaceState(null, '', location.pathname + (t === 'resultados' ? '?tab=resultados' : ''));
+  ABIERTO = null;
+  if (t === 'resultados') cargarResultados(); else cargarSugerencias();
 }
 
-// ── Lista de campañas ───────────────────────────────────────────
-async function cargarLista() {
-  $('lista-promos').innerHTML = '<div class="pr-vacio">Cargando campañas…</div>';
-  const j = await api(`/api/promociones/${encodeURIComponent(ALIAS)}/lista`);
-  if (!j.ok) { $('lista-promos').innerHTML = `<div class="pr-vacio text-danger">No se pudieron leer las promociones: ${esc(j.error)}</div>`; return; }
-  PROMOS = j.promociones; PLANTILLAS = j.plantillas;
-  const tipos = [...new Map(PROMOS.map(p => [p.type, p.tipo_nombre])).entries()];
-  $('f-tipo').innerHTML = '<option value="">Todos los tipos</option>' +
-    tipos.map(([t, n]) => `<option value="${esc(t)}">${esc(n)}</option>`).join('');
-  pintarLista(); pintarPlantillas(); contarTodo();
+// ── Aviso: planes con suba cuyo descuento ya toca aplicar ────────────────
+function pintarBanner() {
+  $('banner').innerHTML = LISTAS.map(e => `<div class="pr-banner"><i class="bi bi-bell-fill"></i>
+    <div style="flex:1 1 260px"><b>${esc(e.titulo)}</b>: el precio ${money(e.lista_nueva)} ya lleva ${DIAS_ESPERA} días.
+      Toca aplicar el descuento → ${money(e.deal)} (−${pct(e.descuento)}).</div>
+    <button class="btn btn-sm btn-warning" onclick="pedirPromoCombinada('${e.id}')">Aplicar descuento</button></div>`).join('');
 }
 
-function pintarLista() {
-  const t = $('f-tipo').value, term = $('f-terminadas').checked;
-  const ps = PROMOS.filter(p => (!t || p.type === t) && (term || p.status !== 'finished'));
-  if (!ps.length) { $('lista-promos').innerHTML = '<div class="pr-vacio">No hay campañas disponibles con ese filtro.</div>'; return; }
-  $('lista-promos').innerHTML = ps.map(p => {
-    const i = PROMOS.indexOf(p);
-    const b = p.benefits || {};
-    const ben = b.meli_percent != null ? `ML pone ${b.meli_percent}% · vos ${b.seller_percent}%` : '';
-    const sop = p.modo !== 'no_soportado';
-    return `<div class="pr-card ${p.status === 'finished' ? 'terminada' : ''}">
-      <span class="pr-tag ${esc(p.modo)} ${p.type === 'SELLER_CAMPAIGN' ? 'propia' : ''}">${esc(p.tipo_nombre)}</span>
-      <div class="nombre">${esc(p.name || p.id)}</div>
-      <div class="meta">${fecha(p.start_date)} → ${fecha(p.finish_date)}
-        ${p.deadline_date ? ' · sumarse hasta ' + fecha(p.deadline_date) : ''} · ${esc(ESTADOS[p.status] || p.status)}</div>
-      ${ben ? `<div class="meta">${esc(ben)}</div>` : ''}
-      <div class="nums"><span><b id="cand-${i}">…</b> para sumar</span><span><b id="adent-${i}">…</b> adentro</span></div>
-      <div class="d-flex gap-2 mt-1">
-        ${sop ? `<button class="btn btn-sm btn-primary" onclick="abrirPromo(${i})">Ver productos</button>`
-              : '<span class="small text-muted">Este tipo se gestiona desde Mercado Libre.</span>'}
-        ${p.type === 'SELLER_CAMPAIGN' && sop ? `<button class="btn btn-sm btn-outline-secondary" onclick="clonarPropia(${i})"><i class="bi bi-copy"></i> Clonar</button>` : ''}
-      </div></div>`;
-  }).join('');
+// ── Sugerencias ──────────────────────────────────────────────────────────
+function buscarLuego() { clearTimeout(T_BUSCAR); T_BUSCAR = setTimeout(cargarSugerencias, 300); }
+
+async function cargarSugerencias() {
+  const yo = ++PEDIDO;
+  clearTimeout(T_POLL);
+  const q = new URLSearchParams({alias: ALIAS, tipo: $('f-tipo').value, resultado: $('f-res').value, q: $('f-q').value.trim()});
+  const j = await pedir('/promociones/api/sugerencias?' + q);
+  if (yo !== PEDIDO) return;
+  if (!j.ok) {
+    $('s-promos').innerHTML = '';
+    $('s-lista').innerHTML = errorHtml(j.error || 'No se pudieron cargar las promociones', 'cargarSugerencias()');
+    return;
+  }
+  LISTAS = j.listas || []; pintarBanner();
+  const calc = j.calculando;
+  $('act').textContent = j.actualizado ? 'Analizado ' + hora(j.actualizado) + ' · se renueva cada 6 h' : '';
+  $('btn-act').disabled = !!calc;
+  if (calc) T_POLL = setTimeout(cargarSugerencias, 4000);
+  if (!j.actualizado) {
+    const p = calc && calc.total ? calc.hecho / calc.total : 0;
+    $('s-promos').innerHTML = '<div class="pr-vacio" style="border:0">Leyendo las promociones de Mercado Libre…</div>';
+    $('s-lista').innerHTML = `<div class="pr-vacio"><b>Analizando tus publicaciones…</b><br>
+      Se calcula el margen de cada promoción con los cargos reales de ML y se proyectan las ventas.
+      ${calc && calc.total ? `<div class="pr-prog"><div style="width:${Math.round(p * 100)}%"></div></div>${calc.hecho} de ${calc.total}` : ''}</div>`;
+    $('n-sugerencias').textContent = '…';
+    return;
+  }
+  SUGS = j.sugerencias; PROMOS = j.promos; MOSTRAR = 40;
+  $('n-sugerencias').textContent = j.total_cuenta;
+  $('s-aviso').innerHTML = (calc ? `Reanalizando (${calc.hecho} de ${calc.total})… se muestra el análisis anterior. ` : '')
+    + (j.error_ultimo ? `<span class="down">El último análisis falló: ${esc(j.error_ultimo)}</span>` : '');
+  pintarPromos(); pintarSugerencias();
 }
 
-async function contarTodo() {
-  const cola = PROMOS.map((p, i) => [p, i]).filter(([p]) => p.status !== 'finished' && p.modo !== 'no_soportado');
-  const worker = async () => {
-    while (cola.length) {
-      const [p, i] = cola.shift();
-      const j = await api(`/api/promociones/${encodeURIComponent(ALIAS)}/conteo?id=${encodeURIComponent(p.id)}&tipo=${p.type}`);
-      p._cand = j.candidatos; p._adent = j.adentro;
-      if ($('cand-' + i)) { $('cand-' + i).textContent = j.candidatos ?? '?'; $('adent-' + i).textContent = j.adentro ?? '?'; }
-    }
+function pintarPromos() {
+  if (!PROMOS.length) { $('s-promos').innerHTML = '<div class="pr-vacio" style="border:0">No hay promociones disponibles.</div>'; return; }
+  const sel = $('f-tipo').value;
+  $('s-promos').innerHTML = `<table><thead><tr><th>Promoción</th><th>Tipo</th><th>Fechas</th><th>Descuento</th><th>Aporte de ML</th><th>Publicaciones</th></tr></thead><tbody>
+    ${PROMOS.map(p => {
+      const desc = p.descuento_min == null ? '—' : Math.abs(p.descuento_min - p.descuento_max) < 0.005 ? pct(p.descuento_min) : `${pct(p.descuento_min)} a ${pct(p.descuento_max)}`;
+      const ml = p.meli_pct ? `<span class="chip ml">ML pone ${num(p.meli_pct, 1)} %</span>` : '<span class="pr-aviso">No</span>';
+      return `<tr class="${p.gestionable ? 'clic' : ''} ${sel && sel === p.tipo ? 'sel' : ''}" ${p.gestionable ? `onclick="filtrarTipo('${esc(p.tipo)}')"` : ''}>
+        <td><b>${esc(p.nombre)}</b>${p.estado === 'pending' ? ' <span class="chip">Próxima</span>' : ''}
+          ${p.limite ? `<div class="pr-aviso">Sumate hasta el ${fecha(p.limite)}</div>` : ''}</td>
+        <td>${esc(p.tipo_nombre || p.tipo)}</td>
+        <td>${p.propia ? 'Vos elegís (hasta 14 días)' : rango(p.inicio, p.fin)}</td>
+        <td>${desc}</td><td>${ml}</td>
+        <td>${p.gestionable ? `<b>${p.sugeridas}</b> sugeridas <span class="pr-aviso">de ${p.candidatos}</span>` : '<span class="pr-aviso">No se gestiona desde acá</span>'}</td></tr>`;
+    }).join('')}</tbody></table>`;
+}
+
+function filtrarTipo(t) {
+  const sel = $('f-tipo');
+  sel.value = sel.value === t ? '' : t;
+  if (sel.value !== t && sel.value !== '') sel.value = '';   // tipo sin opción en el filtro
+  cargarSugerencias();
+  $('f-q').scrollIntoView({behavior: 'smooth', block: 'center'});
+}
+
+function pintarSugerencias() {
+  if (!SUGS.length) {
+    const filtro = $('f-tipo').value || $('f-res').value || $('f-q').value.trim();
+    $('s-lista').innerHTML = `<div class="pr-vacio">${filtro ? 'Ninguna sugerencia para este filtro.' : 'Ninguna publicación califica hoy para una promoción que deje 35 % de margen.'}</div>`;
+    $('s-mas').innerHTML = ''; return;
+  }
+  $('s-lista').innerHTML = SUGS.slice(0, MOSTRAR).map(s => s.tipo === 'combinada' ? htmlCombinada(s) : htmlPromo(s)).join('');
+  $('s-mas').innerHTML = SUGS.length > MOSTRAR
+    ? `<button class="btn btn-sm btn-outline-secondary" onclick="MOSTRAR+=40;pintarSugerencias()">Ver más (${SUGS.length - MOSTRAR} restantes)</button>` : '';
+}
+
+function htmlProy(p) {
+  if (!p) return '';
+  const eq = p.equilibrio;
+  const filaE = (n, x, base) => {
+    const d = x.ganancia - p.sin.ganancia;
+    return `<tr><td>${n}</td><td>${num(x.ventas, 1)}</td><td>${money(x.ingresos)}</td><td>${money(x.ganancia)}</td>
+      <td class="${d > 0 ? 'up' : d < 0 ? 'down' : 'flat'}">${base ? '' : (d > 0 ? '+' : '') + money(d)}</td></tr>`;
   };
-  await Promise.all([worker(), worker(), worker(), worker()]);
+  return `<details class="pr-proy"><summary>Proyección en ${p.dias} días: <b class="${p.ganancia_extra > 0 ? 'up' : 'down'}">${p.ganancia_extra > 0 ? '+' : ''}${money(p.ganancia_extra)}</b> de ganancia esperada contra no hacer nada
+      ${p.confianza === 'baja' ? '<span class="pr-aviso">(pocas ventas: tomalo como orientativo)</span>' : ''}</summary>
+    <table class="pr-tabla"><thead><tr><th></th><th>Ventas</th><th>Facturación</th><th>Ganancia</th><th>vs. sin promo</th></tr></thead><tbody>
+      ${filaE('Sin promoción', p.sin, true)}${filaE('Pesimista', p.pesimista)}${filaE('Esperado', p.esperado)}${filaE('Optimista', p.optimista)}</tbody></table>
+    <div class="pr-aviso">${eq ? (eq.extra ? `Para empatar necesitás vender ${num(eq.ventas, 1)} unidades (${num(eq.extra, 1)} más${eq.extra_pct != null ? ', +' + pct(eq.extra_pct) : ''}).`
+      : 'Ganás lo mismo o más por unidad que hoy: cualquier venta extra suma.') : 'Con este precio no queda ganancia por unidad.'}
+      Respuesta al descuento usada: ${num(p.elasticidad, 2)} (se ajusta con las promos que ya mediste).</div></details>`;
 }
 
-// ── Plantillas ──────────────────────────────────────────────────
-function pintarPlantillas() {
-  $('n-plant').textContent = PLANTILLAS.length || '';
-  if (!PLANTILLAS.length) { $('lista-plant').innerHTML = '<div class="pr-vacio">Todavía no hay plantillas. Se crean solas cuando sumás productos a una campaña.</div>'; return; }
-  const destinos = PROMOS.filter(p => p.status !== 'finished' && ['precio', 'aceptar', 'precio_stock'].includes(p.modo));
-  $('lista-plant').innerHTML = PLANTILLAS.map((pl, i) => {
-    const prom = pl.items.reduce((a, x) => a + x.descuento_pct, 0) / pl.items.length;
-    return `<div class="pr-card">
-      <span class="pr-tag">${esc(pl.tipo_origen || 'plantilla')}</span>
-      <div class="nombre">${esc(pl.nombre)}</div>
-      <div class="meta">${pl.items.length} productos · descuento promedio ${prom.toFixed(1)}% · ${esc(pl.creada)}</div>
-      <div class="d-flex flex-wrap gap-2 mt-1">
-        <button class="btn btn-sm btn-primary" onclick="repetirPlantilla(${i}, 'SELLER_CAMPAIGN')"><i class="bi bi-copy"></i> Repetir como campaña propia</button>
-        <button class="btn btn-sm btn-outline-primary" onclick="repetirPlantilla(${i}, 'PRICE_DISCOUNT')">Como descuento individual</button>
-      </div>
-      ${destinos.length ? `<div class="input-group input-group-sm mt-1">
-        <label class="visually-hidden" for="dest-${i}">Campaña de ML</label>
-        <select class="form-select" id="dest-${i}">${destinos.map(p => `<option value="${PROMOS.indexOf(p)}">${esc(p.name || p.id)} (${esc(p.tipo_nombre)})</option>`).join('')}</select>
-        <button class="btn btn-outline-secondary" onclick="aplicarPlantillaEnML(${i})">Aplicar a esta campaña</button></div>` : ''}
-      <button class="btn btn-sm btn-link text-danger px-0 align-self-start" onclick="borrarPlantilla(${i})">Borrar</button>
+function botones(s, aplicar) {
+  return `<div class="btns">${aplicar}
+    <button class="btn btn-sm btn-outline-secondary" onclick="posponer('${s.id}')" title="Ocultar 7 días">Posponer</button>
+    <button class="btn btn-sm btn-link text-muted" onclick="descartar('${s.id}')">Descartar</button></div>`;
+}
+
+function htmlPromo(s) {
+  const p = s.promo;
+  const ml = s.meli_pct ? `<span class="chip ml">ML pone ${num(s.meli_pct, 1)} %</span>` : '';
+  const efectivo = s.precio_efectivo && Math.abs(s.precio_efectivo - s.deal) > 0.5 ? ` <span class="pr-aviso">(te queda ${money(s.precio_efectivo)})</span>` : '';
+  return `<div class="pr-card ${s.cumple ? '' : 'gris'}" id="sug-${s.id}">
+    ${img(s.imagen)}
+    <div>
+      <div class="tit">${esc(s.titulo)}</div>
+      <div class="meta"><span class="chip">${esc(p.nombre)}</span>${ml}<span>${rango(p.inicio, p.fin)}</span><span>${s.item_id}</span></div>
+      <div class="precios"><span class="de">${money(s.original)}</span> → <b>${money(s.deal)}</b> <span>(−${pct(s.descuento)})</span>${efectivo}</div>
+      <div class="marg">Margen ${pct(s.margen_lista)} → <b>${pct(s.margen_promo)}</b></div>
+      ${s.cumple ? `<ul class="porque">${(s.motivos || []).map(m => `<li>${esc(m)}</li>`).join('')}</ul>${htmlProy(s.proyeccion)}`
+        : `<div class="motivo-gris"><i class="bi bi-slash-circle"></i> ${esc(s.gris)}</div>`}
+    </div>
+    ${s.cumple ? botones(s, `<button class="btn btn-sm btn-primary" onclick="pedirAplicar('${s.id}')">Aplicar</button>`)
+      : `<div class="btns"><button class="btn btn-sm btn-link text-muted" onclick="descartar('${s.id}')">Ocultar</button></div>`}
+  </div>`;
+}
+
+function htmlComp(s) {
+  const c = s.competencia; if (!c) return '';
+  const xs = [c.min, c.max, s.original, s.lista_nueva, s.deal];
+  const lo = Math.min(...xs) * 0.97, hi = Math.max(...xs) * 1.03, x = v => ((v - lo) / (hi - lo) * 100).toFixed(1) + '%';
+  const pt = (v, col, t) => `<span class="pt" style="left:${x(v)};background:${col}" title="${t} ${money(v)}"></span>`;
+  return `<div class="pr-comp"><span class="barra"></span><span class="rango" style="left:${x(c.min)};right:calc(100% - ${x(c.max)})"></span>
+      ${pt(c.mediana, 'var(--app-muted)', 'Mitad del mercado')}${pt(s.original, 'var(--color-critical-500)', 'Hoy')}
+      ${pt(s.lista_nueva, 'var(--color-warning-500)', 'Precio nuevo')}${pt(s.deal, 'var(--color-success-500)', 'Con descuento')}</div>
+    <div class="pr-comp-ley"><span>Competencia (${c.n}): ${money(c.min)} – ${money(c.max)}, mitad ${money(c.mediana)}</span>
+      <span><i style="background:var(--color-critical-500)"></i>Hoy</span><span><i style="background:var(--color-warning-500)"></i>Precio nuevo</span>
+      <span><i style="background:var(--color-success-500)"></i>Con descuento</span></div>`;
+}
+
+function htmlCombinada(s) {
+  const et = (l, v, m, cl) => `<div class="pr-etapa ${cl || ''}"><div class="l">${l}</div><div class="v">${money(v)}</div><div class="m">Margen ${pct(m)}</div></div>`;
+  return `<div class="pr-card" id="sug-${s.id}">
+    ${img(s.imagen)}
+    <div>
+      <div class="tit">${esc(s.titulo)}</div>
+      <div class="meta"><span class="chip comb">Subir precio + descuento</span><span>${s.item_id}</span></div>
+      <div class="pr-etapas">${et('Hoy', s.original, s.margen_lista)}<span class="pr-flecha"><i class="bi bi-arrow-right"></i></span>
+        ${et('Precio de lista nuevo', s.lista_nueva, s.margen_suba)}<span class="pr-flecha"><i class="bi bi-arrow-right"></i></span>
+        ${et(`Con −${pct(s.descuento)} de descuento`, s.deal, s.margen_promo, 'fin')}</div>
+      ${htmlComp(s)}
+      <ol class="pr-plan">${s.plan.map(p => `<li>${esc(p.que)} <span class="pr-aviso">(${p.paso === 1 ? 'hoy' : 'desde el ' + fecha(p.cuando) + ', te avisamos en el Inicio'})</span></li>`).join('')}</ol>
+      <ul class="porque">${s.motivos.map(m => `<li>${esc(m)}</li>`).join('')}</ul>
+      ${htmlProy(s.proyeccion)}
+    </div>
+    ${botones(s, `<button class="btn btn-sm btn-primary" onclick="pedirSuba('${s.id}')">Aplicar suba</button>`)}
+  </div>`;
+}
+
+function quitarSug(id) {
+  const s = SUGS.find(x => x.id === id);
+  SUGS = SUGS.filter(x => x.id !== id);
+  if (s && s.cumple) $('n-sugerencias').textContent = Math.max(0, (parseInt($('n-sugerencias').textContent) || 1) - 1);
+  pintarSugerencias();
+}
+async function descartar(id) { const j = await post('/promociones/api/descartar', {id}); if (!j.ok) return alert(j.error); quitarSug(id); }
+async function posponer(id) { const j = await post('/promociones/api/posponer', {id}); if (!j.ok) return alert(j.error); quitarSug(id); }
+
+let MODAL = null;
+function confirmar(titulo, cuerpo, fn, txt) {
+  $('cf-tit').textContent = titulo; $('cf-cuerpo').innerHTML = cuerpo;
+  const ok = $('cf-ok'); ok.disabled = false; ok.textContent = txt || 'Sí, aplicar en Mercado Libre';
+  ok.onclick = async () => { ok.disabled = true; ok.textContent = 'Aplicando…'; await fn(); };
+  MODAL = MODAL || new bootstrap.Modal($('confirmar')); MODAL.show();
+}
+const sumarResultado = () => $('n-resultados').textContent = (parseInt($('n-resultados').textContent) || 0) + 1;
+
+function pedirAplicar(id) {
+  const s = SUGS.find(x => x.id === id); if (!s) return;
+  const p = s.promo;
+  confirmar('¿Sumar a ' + p.nombre + '?', `<p class="mb-2"><b>${esc(s.titulo)}</b> (${s.item_id})</p>
+    <p class="mb-1">Precio ${money(s.original)} → <b>${money(s.deal)}</b> (−${pct(s.descuento)}) del ${fecha(p.inicio)} al ${fecha(p.fin)}.</p>
+    ${s.meli_pct ? `<p class="mb-1">ML pone ${num(s.meli_pct, 1)} puntos del descuento: te queda ${money(s.precio_efectivo)} por venta.</p>` : ''}
+    <p class="mb-1">Margen con la promo: <b>${pct(s.margen_promo)}</b>. Se vuelve a verificar con los cargos de hoy antes de aplicar.</p>
+    <p class="pr-aviso mb-0">Queda en Resultados, donde vas a ver si funcionó.</p>`, async () => {
+      const j = await post('/promociones/api/aplicar', {id});
+      MODAL.hide();
+      if (!j.ok) return alert(j.error);
+      quitarSug(id); sumarResultado();
+      alert('Listo: la publicación quedó en la promoción. La vas a ver en Resultados.');
+    });
+}
+
+function pedirSuba(id) {
+  const s = SUGS.find(x => x.id === id); if (!s) return;
+  confirmar('¿Subir el precio de lista?', `<p class="mb-2"><b>${esc(s.titulo)}</b> (${s.item_id})</p>
+    <p class="mb-1">Paso 1 (ahora): precio ${money(s.original)} → <b>${money(s.lista_nueva)}</b>. Margen ${pct(s.margen_lista)} → ${pct(s.margen_suba)}.</p>
+    <p class="mb-1">Paso 2 (en ${DIAS_ESPERA} días): descuento de ${pct(s.descuento)} → <b>${money(s.deal)}</b>, margen ${pct(s.margen_promo)}.
+      Te avisamos en el Inicio y en esta pantalla cuando toque; ese paso también pide confirmación.</p>
+    <p class="pr-aviso mb-0">Si la publicación tiene otros colores (variantes), el precio cambia en todas. Mientras el precio esté más alto pueden bajar las ventas: por eso el plan se mide entero en Resultados desde hoy.</p>`,
+    async () => {
+      const j = await post('/promociones/api/aplicar-suba', {id});
+      MODAL.hide();
+      if (!j.ok) return alert(j.error);
+      quitarSug(id); sumarResultado();
+      alert(`Listo: precio subido. En ${DIAS_ESPERA} días te avisamos para aplicar el descuento.`);
+    }, 'Sí, subir el precio');
+}
+
+function pedirPromoCombinada(eid) {
+  const e = LISTAS.find(x => x.id === eid) || ENTRADAS.find(x => x.id === eid); if (!e) return;
+  confirmar('¿Aplicar el descuento del plan?', `<p class="mb-2"><b>${esc(e.titulo)}</b> (${e.item_id})</p>
+    <p class="mb-1">Precio ${money(e.lista_nueva)} → <b>${money(e.deal)}</b> (−${pct(e.descuento)}) por 7 días desde hoy.</p>
+    <p class="pr-aviso mb-0">Antes de aplicarlo se verifica que el precio siga en ${money(e.lista_nueva)} y que el margen siga en 35 % o más.</p>`,
+    async () => {
+      const j = await post('/promociones/api/aplicar-promo', {id: eid});
+      MODAL.hide();
+      if (!j.ok) return alert(j.error);
+      LISTAS = LISTAS.filter(x => x.id !== eid); pintarBanner();
+      if (TAB === 'resultados') cargarResultados(true);
+      alert('Listo: descuento aplicado.');
+    });
+}
+
+async function actualizar() {
+  if (TAB === 'resultados') return cargarResultados(true);
+  $('btn-act').disabled = true;
+  await post('/promociones/api/actualizar', {});
+  cargarSugerencias();
+}
+
+// ── Resultados ───────────────────────────────────────────────────────────
+const NOMBRE_EST = {programada: 'Programada', activa: 'Activa', finalizada: 'Finalizada', esperando: 'Precio subido, esperando', lista: 'Toca aplicar el descuento'};
+const NOMBRE_VER = {funciona: '🟢 Funcionó', no_funciona: '🔴 No funcionó', pronto: '⚪ Todavía es pronto'};
+
+async function cargarResultados(forzar) {
+  const yo = ++PEDIDO;
+  clearTimeout(T_POLL);
+  if (forzar) $('r-lista').innerHTML = [1, 2, 3].map(() => '<div class="esq" style="height:86px"></div>').join('');
+  $('btn-act').disabled = true;
+  const j = await pedir('/promociones/api/resultados?' + new URLSearchParams({alias: ALIAS, forzar: forzar ? '1' : ''}));
+  if (yo !== PEDIDO) return;
+  $('btn-act').disabled = false;
+  if (!j.ok) { $('r-lista').innerHTML = errorHtml(j.error || 'No se pudieron cargar los resultados', 'cargarResultados(true)'); return; }
+  ENTRADAS = j.promos; METRICAS = j.metricas;
+  $('act').textContent = 'Medido ' + hora(j.actualizado) + ' · se actualiza solo cada 6 h';
+  const r = j.resumen;
+  $('n-resultados').textContent = r.total;
+  $('r-res').innerHTML = `
+    <div class="pr-kpi"><div class="l">Promociones aplicadas</div><div class="n">${r.total}</div><div class="s">${r.activas} activas ahora</div></div>
+    <div class="pr-kpi"><div class="l">Funcionaron</div><div class="n up">${r.funcionaron}</div><div class="s">${r.no_funcionaron} no funcionaron</div></div>
+    <div class="pr-kpi"><div class="l">Descuentos por aplicar</div><div class="n">${r.pendientes}</div><div class="s">de planes con suba de precio</div></div>`;
+  if (!ENTRADAS.length) { $('r-lista').innerHTML = '<div class="pr-vacio">Todavía no aplicaste promociones. Cuando apliques una desde Sugerencias, acá vas a ver si funcionó.</div>'; return; }
+  pintarResultados();
+}
+
+function pintarResultados() {
+  $('r-lista').innerHTML = ENTRADAS.map(e => {
+    const m = METRICAS[e.id] || {}, est = m.estado || 'programada', ver = m.resultado;
+    const precio = e.tipo === 'combinada'
+      ? `<span class="text-decoration-line-through">${money(e.original)}</span> → ${money(e.lista_nueva)} → <b>${money(e.deal)}</b>`
+      : `<span class="text-decoration-line-through">${money(e.original)}</span> → <b>${money(e.deal)}</b>`;
+    return `<div class="pr-item">
+      <button class="pr-cab" onclick="abrirEntrada('${e.id}')">
+        ${img(e.imagen)}
+        <div><div class="tit">${esc(e.titulo)}</div>
+          <div class="meta"><span class="chip ${e.tipo === 'combinada' ? 'comb' : ''}">${esc(e.promo.nombre)}</span><span>${precio} (−${pct(e.descuento)})</span></div>
+          <div class="meta"><span>${rango(e.inicio, e.fin)}</span><span>aplicada ${hora(e.fecha)} por ${esc(e.por)}</span>
+            ${ver && ver.estado !== 'pronto' ? `<span>${esc(ver.texto)}</span>` : ''}</div></div>
+        <div class="pr-chips"><span class="pr-est ${est}">${NOMBRE_EST[est] || est}</span>
+          ${ver ? `<span class="pr-est ${ver.estado}">${NOMBRE_VER[ver.estado]}</span>` : ''}</div>
+      </button>
+      ${ABIERTO === e.id ? htmlDetalle(e, m) : ''}
     </div>`;
   }).join('');
+  if (ABIERTO) dibujar();
 }
 
-function prefillDe(pl) { return Object.fromEntries(pl.items.map(x => [x.id, x.descuento_pct])); }
-
-function repetirPlantilla(i, tipo) {
-  const pl = PLANTILLAS[i];
-  irACrearPropia(tipo, pl.nombre + ' (repetida)', prefillDe(pl), `Plantilla “${pl.nombre}”: ${pl.items.length} productos con sus descuentos. Elegí la fecha nueva y seguí.`);
+function fila(nombre, t, fmt, clave) {
+  const v = k => t[k] ? t[k][clave] : null;
+  const a = v('antes');
+  const d = x => {
+    if (a == null || x == null || a === 0) return '';
+    const r = (x - a) / Math.abs(a);
+    return Math.abs(r) < 0.005 ? ' <span class="flat">=</span>' : ` <span class="${r > 0 ? 'up' : 'down'}">${r > 0 ? '+' : ''}${pct(r)}</span>`;
+  };
+  return `<tr><td>${nombre}</td><td>${fmt(a)}</td><td>${fmt(v('durante'))}${d(v('durante'))}</td><td>${fmt(v('despues'))}${d(v('despues'))}</td></tr>`;
 }
 
-function aplicarPlantillaEnML(i) {
-  abrirPromo(+$('dest-' + i).value, prefillDe(PLANTILLAS[i]));
+function htmlDetalle(e, m) {
+  if (m.error) return `<div class="pr-det"><div class="pr-error">${esc(m.error)}</div></div>`;
+  const t = m.tramos || {}, dias = k => t[k] ? `${t[k]._dias} días` : '';
+  // por día, para que tramos de distinto largo se puedan comparar
+  const porDia = (k, c) => t[k] && t[k][c] != null ? t[k][c] / Math.max(t[k]._dias, 1) : null;
+  const tpd = {};
+  for (const k of ['antes', 'durante', 'despues']) tpd[k] = t[k] ? {
+    impresiones: porDia(k, 'impresiones'), visitas: porDia(k, 'visitas'), unidades: porDia(k, 'unidades'),
+    ingresos: porDia(k, 'ingresos'), ganancia: porDia(k, 'ganancia'), margen: t[k].margen} : null;
+  const cp = m.contra_proyeccion;
+  const accion = m.estado === 'lista'
+    ? `<button class="btn btn-sm btn-warning ms-auto" onclick="pedirPromoCombinada('${e.id}')">Aplicar descuento</button>` : '';
+  return `<div class="pr-det">
+    ${t.antes ? `<table class="pr-tabla"><thead><tr><th>Por día</th><th>Antes <span class="pr-aviso">${dias('antes')}</span></th>
+      <th>Durante <span class="pr-aviso">${dias('durante')}</span></th><th>Después <span class="pr-aviso">${dias('despues')}</span></th></tr></thead><tbody>
+      ${fila('Impresiones (Ads)', tpd, v => num(v), 'impresiones')}
+      ${fila('Visitas', tpd, v => num(v, 1), 'visitas')}
+      ${fila('Ventas (unidades)', tpd, v => num(v, 2), 'unidades')}
+      ${fila('Facturación', tpd, money, 'ingresos')}
+      ${fila('Ganancia', tpd, money, 'ganancia')}
+      ${fila('Margen real', tpd, v => pct(v), 'margen')}</tbody></table>` : ''}
+    ${cp ? `<p class="mb-2" style="font-size:.85rem">Proyección contra real${cp.parcial ? ' (a la fecha)' : ''}: se esperaban <b>${num(cp.proyectado, 1)}</b> ventas
+      y hubo <b>${num(cp.real)}</b>${cp.delta != null ? ` <span class="${cp.delta >= 0 ? 'up' : 'down'}">(${cp.delta >= 0 ? '+' : ''}${pct(cp.delta)})</span>` : ''}.</p>`
+      : `<p class="pr-aviso">${m.estado === 'esperando' || m.estado === 'lista' ? 'El descuento todavía no empezó: la comparación con la proyección aparece cuando se aplique.' : 'La comparación aparece cuando pase el primer día de la promo.'}</p>`}
+    <div class="d-flex gap-2 align-items-center mb-2 flex-wrap">
+      <select id="g-met" class="form-select form-select-sm" style="width:auto" onchange="dibujar()">
+        <option value="unidades">Unidades vendidas por día</option><option value="visitas">Visitas por día</option><option value="ingresos">Facturación por día</option>
+      </select>
+      <span class="pr-aviso">Sombreado: período de la promo.${e.tipo === 'combinada' ? ' Línea: día de la suba.' : ''}</span>
+      ${accion}
+    </div>
+    <div class="pr-graf"><canvas id="graf"></canvas></div>
+  </div>`;
 }
 
-async function borrarPlantilla(i) {
-  if (!confirm(`¿Borrar la plantilla “${PLANTILLAS[i].nombre}”?`)) return;
-  await api('/api/promociones/plantillas/borrar', {id: PLANTILLAS[i].id});
-  PLANTILLAS.splice(i, 1); pintarPlantillas();
-}
+function abrirEntrada(id) { ABIERTO = ABIERTO === id ? null : id; pintarResultados(); }
 
-async function clonarPropia(i) {
-  // Clonar = mismos productos y descuentos, fecha nueva. Se leen los ítems
-  // que hoy están en la campaña y se arma el prefill.
-  const p = PROMOS[i];
-  const j = await api(`/api/promociones/${encodeURIComponent(ALIAS)}/items?id=${encodeURIComponent(p.id)}&tipo=${p.type}`);
-  if (!j.ok) return alert('No se pudieron leer los productos: ' + j.error);
-  const adentro = j.items.filter(x => [...ADENTRO, 'finished'].includes(x.status) && x.price && x.original_price);
-  if (!adentro.length) return alert('Mercado Libre no devolvió productos con precio para esta campaña. Si la armaste desde acá, usá su plantilla.');
-  const pre = Object.fromEntries(adentro.map(x => [x.id, +(100 * (1 - x.price / x.original_price)).toFixed(2)]));
-  irACrearPropia('SELLER_CAMPAIGN', (p.name || 'Campaña') + ' (repetida)', pre, `Clonando “${p.name}”: ${adentro.length} productos con sus descuentos.`);
-}
-
-// ── Crear propia ────────────────────────────────────────────────
-let PREFILL_PROPIA = null;
-function irACrearPropia(tipo, nombre, prefill, aviso) {
-  document.querySelector(`input[name=np-tipo][value=${tipo}]`).checked = true;
-  $('np-nombre').value = nombre || '';
-  PREFILL_PROPIA = prefill;
-  $('np-plantilla').style.display = aviso ? '' : 'none';
-  $('np-plantilla').textContent = aviso || '';
-  toggleNombre();
-  bootstrap.Tab.getOrCreateInstance($('btn-tab-propia')).show();
-}
-function toggleNombre() {
-  $('np-nombre-wrap').style.display = document.querySelector('input[name=np-tipo]:checked').value === 'SELLER_CAMPAIGN' ? '' : 'none';
-}
-document.querySelectorAll('input[name=np-tipo]').forEach(r => r.addEventListener('change', toggleNombre));
-
-function elegirProductosPropia() {
-  const tipo = document.querySelector('input[name=np-tipo]:checked').value;
-  const nombre = $('np-nombre').value.trim(), desde = $('np-desde').value, hasta = $('np-hasta').value;
-  if (tipo === 'SELLER_CAMPAIGN' && !nombre) return alert('Poné un nombre para la campaña.');
-  if (!desde || !hasta) return alert('Elegí las fechas.');
-  if (desde < hoyISO()) return alert('La fecha de inicio no puede ser anterior a hoy.');
-  const dias = (new Date(hasta) - new Date(desde)) / 864e5 + 1;
-  if (dias < 1) return alert('La fecha de fin es anterior a la de inicio.');
-  if (dias > 14) return alert('Mercado Libre permite como máximo 14 días.');
-  abrirPanel({tipo, modo: 'precio', propia: {nombre, desde, hasta}, promo: null}, PREFILL_PROPIA);
-}
-
-// ── Panel de productos ──────────────────────────────────────────
-function abrirPromo(i, prefill = null) {
-  const p = PROMOS[i];
-  abrirPanel({tipo: p.type, modo: p.modo, promo: p, propia: null}, prefill);
-}
-
-async function abrirPanel(cfg, prefill) {
-  P = {...cfg, items: [], sel: new Set(), prefill: prefill || null};
-  $('vista-lista').style.display = 'none'; $('vista-panel').style.display = '';
-  $('q').value = ''; $('f-estado').value = ''; $('f-margen').value = ''; $('f-stock').checked = false;
-  $('tbody').innerHTML = '<tr><td colspan="10" class="pr-vacio">Cargando productos…</td></tr>';
-  pintarCabecera();
-  const id = P.promo ? P.promo.id : 'nueva';
-  const j = await api(`/api/promociones/${encodeURIComponent(ALIAS)}/items?id=${encodeURIComponent(id)}&tipo=${P.tipo}`);
-  if (!j.ok) { $('tbody').innerHTML = `<tr><td colspan="10" class="pr-vacio text-danger">${esc(j.error)}</td></tr>`; return; }
-  P.items = j.items;
-  for (const it of P.items) {
-    it._stock = it.stock_min || '';
-    const pct = P.prefill ? P.prefill[it.id] : undefined;
-    if (ADENTRO.includes(it.status)) it._precio = it.price || null;
-    else if (pct !== undefined && P.modo !== 'aceptar') it._precio = Math.round(it.original_price * (1 - pct / 100));
-    else if (P.modo === 'aceptar') it._precio = it.price || it.sugerido || null;
-    else it._precio = it.max_price || it.sugerido || null;
-    if (!ADENTRO.includes(it.status)) recalcMeli(it, true);
-    if (pct !== undefined && !ADENTRO.includes(it.status)) P.sel.add(it.id);
-  }
-  if (P.prefill) {
-    const faltan = Object.keys(P.prefill).filter(id => !P.items.some(x => x.id === id)).length;
-    $('p-aviso').innerHTML = `<span class="text-success">Plantilla aplicada: ${P.sel.size} productos preseleccionados.</span>` +
-      (faltan ? ` <span class="text-warning">${faltan} no están disponibles acá (pausados o no invitados).</span>` : '');
-  }
-  pintar();
-}
-
-function pintarCabecera() {
-  const t = P.propia ? (P.tipo === 'SELLER_CAMPAIGN' ? 'Campaña propia nueva' : 'Descuento individual nuevo') : P.promo.tipo_nombre;
-  $('p-tag').textContent = t;
-  $('p-tag').className = 'pr-tag ' + (P.modo || '');
-  $('p-nombre').textContent = P.propia ? (P.propia.nombre || 'Descuentos individuales') : (P.promo.name || P.promo.id);
-  const d = P.propia || {desde: P.promo.start_date, hasta: P.promo.finish_date};
-  const b = (P.promo && P.promo.benefits) || {};
-  $('p-meta').textContent = `${fecha(d.desde)} → ${fecha(d.hasta)}` +
-    (b.meli_percent != null ? ` · ML pone ${b.meli_percent}% y vos ${b.seller_percent}%` : '');
-  $('p-aviso').innerHTML = P.modo === 'aceptar'
-    ? 'En este tipo el descuento lo define Mercado Libre: solo elegís qué productos entran.'
-    : (P.tipo === 'DOD' || P.tipo === 'LIGHTNING')
-      ? '<span class="text-warning">Ojo: una vez activa, la oferta no se puede quitar.</span>' +
-        (P.tipo === 'LIGHTNING' ? ` <label class="ms-2" for="lgh-dia">Día de la oferta</label>
-          <input id="lgh-dia" type="date" class="form-control form-control-sm d-inline-block w-auto ms-1" min="${manana()}" value="${manana()}">
-          <span class="text-muted">de 12:00 a 23:59</span>` : '') : '';
-  $('masivo-wrap').style.display = P.modo === 'aceptar' ? 'none' : '';
-  $('meli-wrap').style.display = CON_MELI.includes(P.tipo) ? '' : 'none';
-  document.querySelector('#tabla-promo') && document.querySelector('#tabla-promo').classList.toggle('sin-meli', !CON_MELI.includes(P.tipo));
-  $('btn-quitar').style.display = P.propia ? 'none' : '';
-}
-
-// En las co-fondeadas ML pone su parte del descuento: el vendedor cobra el
-// precio de lista menos SU porcentaje, no el precio que ve el comprador.
-const cobra = (it, p) => it.seller_pct != null && it.original_price ? it.original_price * (1 - it.seller_pct / 100) : p;
-const margen = (it, p) => { const c = cobra(it, p); return (it.costo && p > 0) ? (c * (1 - (it.fee_rate || 0)) - it.costo) / c * 100 : null; };
-const semaforo = (it, m) => !it.costo ? 'sin_costo' : m === null ? 'sin_precio' : m < 0 ? 'perdida' : m < MARGEN_MIN ? 'bajo' : 'ok';
-const fueraDeRango = it => it._precio && ((it.min_price && it._precio < it.min_price) || (it.max_price && it._precio > it.max_price));
-const descPct = it => (it._precio && it.original_price) ? 100 * (1 - it._precio / it.original_price) : null;
-
-function visibles() {
-  const q = $('q').value.trim().toLowerCase(), est = $('f-estado').value, mg = $('f-margen').value, st = $('f-stock').checked;
-  return P.items.filter(it =>
-    (!q || [it.titulo, it.sku, it.id].some(v => String(v || '').toLowerCase().includes(q))) &&
-    (!est || (est === 'adentro' ? ADENTRO.includes(it.status) : it.status === est)) &&
-    (!mg || semaforo(it, margen(it, it._precio)) === mg) &&
-    (!st || (it.stock || 0) > 0));
-}
-
-function pintar() {
-  const vs = visibles();
-  const editable = it => P.modo !== 'aceptar' && !ADENTRO.includes(it.status);
-  $('tbody').innerHTML = vs.length ? vs.map(it => {
-    const m = margen(it, it._precio), s = semaforo(it, m), d = descPct(it);
-    const off = v => it.original_price ? ` (−${Math.round(100 * (1 - v / it.original_price))}%)` : '';
-    const rango = [it.max_price ? `mín. ML ${money(it.max_price)}${off(it.max_price)}` : '',
-                   it.sugerido && it.sugerido !== it.max_price ? `sugerido ${money(it.sugerido)}${off(it.sugerido)}` : '']
-                  .filter(Boolean).map(t => `<div class="sub">${t}</div>`).join('');
-    const mm = it._meli ? margen(it, it._meli) : null;
-    const meliCell = !CON_MELI.includes(P.tipo) ? '' : editable(it)
-      ? `<input class="form-control form-control-sm precio" type="number" min="1" aria-label="Precio Meli+" placeholder="sin Meli+" value="${it._meli || ''}" onchange="setMeli('${esc(it.id)}', this.value)">
-         ${it._meli ? `<div class="sub">${off(it._meli).trim()}${mm != null ? ' · margen ' + mm.toFixed(1) + '%' : ''}</div>` : ''}
-         ${it._meli && it._precio && it._meli >= it._precio ? '<div class="pr-fuera">tiene que ser menor que la promo</div>' : ''}
-         ${it._meli && it.min_price && it._meli < it.min_price ? '<div class="pr-fuera">debajo del piso de ML</div>' : ''}`
-      : '—';
-    const precioCell = editable(it)
-      ? `<input class="form-control form-control-sm precio" type="number" min="1" aria-label="Precio promo" value="${it._precio || ''}" onchange="setPrecio('${esc(it.id)}', this.value)">${rango}
-         ${fueraDeRango(it) ? '<div class="pr-fuera">fuera del rango de ML</div>' : ''}
-         ${P.tipo === 'LIGHTNING' ? `<input class="form-control form-control-sm stockr mt-1" type="number" min="1" aria-label="Stock reservado" placeholder="stock" value="${it._stock}" onchange="setStock('${esc(it.id)}', this.value)"><div class="sub">stock ${it.stock_min ?? '?'}–${it.stock_max ?? '?'}</div>` : ''}`
-      : `${money(it._precio)}${it.meli_pct != null ? `<div class="sub">ML ${it.meli_pct}% · vos ${it.seller_pct}%</div>` : ''}`;
-    const res = it._res ? (it._res.ok ? '<div class="pr-res-ok">✓ listo</div>' : `<div class="pr-res-err">✗ ${esc(it._res.error)}</div>`) : '';
-    return `<tr>
-      <td><input type="checkbox" class="form-check-input" aria-label="Seleccionar" ${P.sel.has(it.id) ? 'checked' : ''} onchange="toggleSel('${esc(it.id)}', this.checked)"></td>
-      <td>${it.thumbnail ? `<img src="${esc(it.thumbnail)}" alt="">` : ''}</td>
-      <td><div class="tit">${it.permalink ? `<a href="${esc(it.permalink)}" target="_blank" rel="noopener">${esc(it.titulo)}</a>` : esc(it.titulo)}</div>
-          <div class="sub">${esc(it.id)}${it.sku ? ' · SKU ' + esc(it.sku) : ''}</div></td>
-      <td class="text-end">${it.stock ?? '—'}</td>
-      <td class="text-end">${money(it.original_price)}</td>
-      <td>${precioCell}</td>
-      <td class="meli-col">${meliCell}</td>
-      <td class="text-end">${d !== null ? d.toFixed(1) + '%' : '—'}</td>
-      <td><span class="pr-m ${s}" title="${it.costo ? 'costo ' + money(it.costo) + ' · comisión+envío ' + Math.round((it.fee_rate || 0) * 100) + '%' : 'Cargá el costo en Cargar costos'}">${s === 'sin_costo' ? 'sin costo' : m === null ? '—' : m.toFixed(1) + '%'}</span></td>
-      <td>${esc(ESTADOS[it.status] || it.status)}${it.status === 'pending' && it.start_date ? `<div class="sub">arranca ${esc(it.start_date.slice(8, 10) + '/' + it.start_date.slice(5, 7) + ' ' + it.start_date.slice(11, 16))}</div>` : ''}${res}</td></tr>`;
-  }).join('') : '<tr><td colspan="10" class="pr-vacio">Ningún producto con esos filtros.</td></tr>';
-  $('sel-todos').checked = vs.length > 0 && vs.every(it => P.sel.has(it.id));
-  pintarResumen();
-}
-
-function pintarResumen() {
-  const sel = P.items.filter(it => P.sel.has(it.id));
-  const sumables = sel.filter(it => !ADENTRO.includes(it.status));
-  const quitables = sel.filter(it => ADENTRO.includes(it.status));
-  const perd = sumables.filter(it => semaforo(it, margen(it, it._precio)) === 'perdida').length;
-  const sinc = sumables.filter(it => !it.costo).length;
-  $('resumen').innerHTML = `<b>${sel.length}</b> seleccionados de ${P.items.length}` +
-    (perd ? ` · <span class="text-danger fw-bold">${perd} en pérdida</span>` : '') +
-    (sinc ? ` · <span class="text-muted">${sinc} sin costo</span>` : '');
-  $('btn-sumar').disabled = !sumables.length;
-  $('btn-sumar').innerHTML = `<i class="bi bi-check2-circle"></i> ${P.propia && P.tipo === 'SELLER_CAMPAIGN' ? 'Crear campaña y sumar' : 'Sumar'} ${sumables.length || ''}`;
-  $('btn-quitar').disabled = !quitables.length;
-  $('btn-quitar').innerHTML = `<i class="bi bi-x-circle"></i> Quitar ${quitables.length || ''}`;
-}
-
-const buscar = id => P.items.find(x => x.id === id);
-function setPrecio(id, v) { const it = buscar(id); it._precio = +v || null; recalcMeli(it); pintar(); }
-function setMeli(id, v) { const it = buscar(id); it._meli = +v || null; it._meliManual = true; pintar(); }
-function manana() { const d = new Date(Date.now() + 864e5); return d.toLocaleDateString('sv'); }
-function setStock(id, v) { buscar(id)._stock = +v || ''; }
-function toggleSel(id, on) { on ? P.sel.add(id) : P.sel.delete(id); pintarResumen(); }
-function selTodos(on) { visibles().forEach(it => on ? P.sel.add(it.id) : P.sel.delete(it.id)); pintar(); }
-
-// Precio de referencia de ML por producto (cada uno tiene el suyo): mínimo = tope de precio, sugerido = el de ML
-// Meli+: precio de la promo menos X puntos extra de descuento, nunca por debajo del piso de ML
-const CON_MELI = ['DEAL', 'SELLER_CAMPAIGN', 'PRICE_DISCOUNT'];
-try { const m = JSON.parse(localStorage.getItem('promo_meli') || 'null'); if (m && m.extra !== undefined) $('meli-extra').value = m.extra; } catch (e) {}
-function guardarMeli() { try { localStorage.setItem('promo_meli', JSON.stringify({extra: +$('meli-extra').value})); } catch (e) {} }
-function precioMeli(it) {
-  const extra = +$('meli-extra').value;
-  if (!CON_MELI.includes(P.tipo) || !(extra > 0) || !it._precio || !it.original_price) return null;
-  let v = Math.round(it._precio - it.original_price * extra / 100);
-  if (it.min_price && v < it.min_price) v = Math.ceil(it.min_price);
-  return v < it._precio ? v : null;
-}
-// Si el Meli+ de la fila no se editó a mano, acompaña al precio de la promo
-function recalcMeli(it, forzar) { if (forzar || !it._meliManual) { it._meli = precioMeli(it); if (forzar) it._meliManual = false; } }
-function aplicarMeliMasivo() {
-  guardarMeli();
-  const sel = P.items.filter(it => P.sel.has(it.id) && !ADENTRO.includes(it.status));
-  if (!sel.length) return alert('Seleccioná productos primero.');
-  sel.forEach(it => recalcMeli(it, true));
-  pintar();
-}
-
-function aplicarRef(campo) {
-  let n = 0, sin = 0;
-  P.items.forEach(it => {
-    if (!P.sel.has(it.id) || ADENTRO.includes(it.status)) return;
-    if (it[campo]) { it._precio = Math.round(it[campo]); recalcMeli(it); n++; } else sin++;
-  });
-  if (!n && !sin) return alert('Seleccioná productos para sumar primero.');
-  if (sin) alert(`${sin} producto(s) no traen ese dato de Mercado Libre: quedaron con el precio que tenían.`);
-  pintar();
-}
-
-function aplicarPctMasivo() {
-  const pct = +$('pct-masivo').value;
-  if (!(pct > 0 && pct < 90)) return alert('Poné un porcentaje válido.');
-  let n = 0;
-  P.items.forEach(it => {
-    if (P.sel.has(it.id) && !ADENTRO.includes(it.status) && it.original_price) {
-      it._precio = Math.round(it.original_price * (1 - pct / 100)); recalcMeli(it); n++;
+const marcasPromo = {
+  id: 'marcasPromo',
+  beforeDatasetsDraw(chart, _, o) {
+    const L = chart.data.labels, {top, bottom} = chart.chartArea, g = chart.ctx, x = chart.scales.x;
+    const i0 = o.inicio ? L.indexOf(o.inicio) : -1;
+    if (i0 >= 0) {
+      const i1 = o.fin && L.indexOf(o.fin) >= 0 ? L.indexOf(o.fin) : L.length - 1;
+      g.save(); g.fillStyle = css('--color-success-100') || 'rgba(0,160,80,.12)';
+      const a = x.getPixelForValue(i0) - 4, b = x.getPixelForValue(i1) + 4;
+      g.fillRect(a, top, b - a, bottom - top); g.restore();
     }
-  });
-  if (!n) alert('Seleccioná productos para sumar primero.');
-  pintar();
-}
-
-// ── Acciones ────────────────────────────────────────────────────
-async function enTandas(url, items, extra) {
-  const ok = [];
-  for (let i = 0; i < items.length; i += LOTE) {
-    $('resumen').innerHTML = `Procesando ${Math.min(i + LOTE, items.length)} de ${items.length}…`;
-    const lote = items.slice(i, i + LOTE);
-    const j = await api(url, {...extra, items: lote.map(it => ({id: it.id, deal_price: it._precio, top_deal_price: CON_MELI.includes(P.tipo) ? it._meli : null, stock: it._stock, offer_id: it.offer_id, start_date: it.start_date, finish_date: it.finish_date}))});
-    const res = j.ok ? j.resultados : lote.map(it => ({id: it.id, ok: false, error: j.error}));
-    for (const r of res) {
-      const it = buscar(r.id); if (!it) continue;
-      it._res = r;
-      if (r.ok) ok.push(it);
+    const s = o.suba ? L.indexOf(o.suba) : -1;
+    if (s >= 0) {
+      const px = x.getPixelForValue(s);
+      g.save(); g.strokeStyle = css('--color-warning-500') || '#d90'; g.lineWidth = 2; g.setLineDash([5, 4]);
+      g.beginPath(); g.moveTo(px, top); g.lineTo(px, bottom); g.stroke();
+      g.fillStyle = g.strokeStyle; g.font = '11px sans-serif'; g.fillText('Suba', px + 4, top + 11); g.restore();
     }
-    pintar();
   }
-  return ok;
+};
+
+function dibujar() {
+  if (GRAF) { GRAF.destroy(); GRAF = null; }
+  const m = METRICAS[ABIERTO] || {}, ctx = $('graf');
+  if (!ctx || !window.Chart || !m.serie) return;
+  const met = $('g-met').value, mk = m.marcas || {};
+  GRAF = new Chart(ctx, {
+    type: 'line',
+    data: {labels: m.serie.map(d => fecha(d.dia)), datasets: [{data: m.serie.map(d => d[met]), borderColor: css('--app-text') || '#333',
+      backgroundColor: 'transparent', tension: .25, pointRadius: 2}]},
+    options: {responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: {legend: {display: false}, marcasPromo: {inicio: fecha(mk.inicio), fin: fecha(mk.fin), suba: fecha(mk.suba)},
+        tooltip: {callbacks: {label: x => met === 'ingresos' ? money(x.raw) : num(x.raw)}}},
+      scales: {y: {beginAtZero: true, ticks: {precision: 0}}, x: {ticks: {maxTicksLimit: 10}}}},
+    plugins: [marcasPromo]
+  });
 }
 
-async function sumarSeleccionados() {
-  const items = P.items.filter(it => P.sel.has(it.id) && !ADENTRO.includes(it.status));
-  if (P.modo !== 'aceptar' && items.some(it => !it._precio)) return alert('Hay productos seleccionados sin precio de promo. Usá "Aplicar a seleccionados" o completalos.');
-  if (P.tipo === 'LIGHTNING' && items.some(it => !it._stock)) return alert('La oferta relámpago necesita el stock reservado de cada producto.');
-  if (P.tipo === 'LIGHTNING') {
-    // ML no asigna el horario a los candidatos: lo elige el vendedor (mismo bloque que usa ML: 12:00 a 23:59)
-    const dia = ($('lgh-dia') || {}).value;
-    if (!dia) return alert('Elegí el día de la oferta relámpago.');
-    items.forEach(it => { it.start_date = `${dia}T12:00:00`; it.finish_date = `${dia}T23:59:59`; });
-  }
-  if (P.tipo === 'PRICE_DISCOUNT') {
-    const malos = items.filter(it => { const d = descPct(it); return d < 5 || d > 80; }).length;
-    if (malos) return alert(`${malos} productos tienen un descuento fuera del rango permitido (5% a 80%).`);
-  }
-  const perd = items.filter(it => semaforo(it, margen(it, it._precio)) === 'perdida').length;
-  const fuera = items.filter(fueraDeRango).length;
-  let msg = `Vas a sumar ${items.length} productos`;
-  msg += P.propia ? (P.tipo === 'SELLER_CAMPAIGN' ? ` a la campaña nueva “${P.propia.nombre}” (${P.propia.desde} → ${P.propia.hasta}).` : ` con descuento individual (${P.propia.desde} → ${P.propia.hasta}).`) : ` a “${P.promo.name || P.promo.id}”.`;
-  if (perd) msg += `\n\n⚠️ ${perd} quedan EN PÉRDIDA con ese precio.`;
-  if (fuera) msg += `\n⚠️ ${fuera} están fuera del rango que acepta ML: probablemente los rechace.`;
-  if ((P.tipo === 'DOD' || P.tipo === 'LIGHTNING')) msg += '\n\nUna vez activa, la oferta no se puede quitar.';
-  if (!confirm(msg + '\n\n¿Confirmás?')) return;
-
-  $('btn-sumar').disabled = true;
-  if (P.propia && P.tipo === 'SELLER_CAMPAIGN' && !P.promo) {
-    $('resumen').textContent = 'Creando la campaña en Mercado Libre…';
-    const c = await api('/api/promociones/crear-campana', P.propia);
-    if (!c.ok) { alert('Mercado Libre no creó la campaña: ' + c.error); pintarResumen(); return; }
-    P.promo = {id: c.campana.id, name: c.campana.name, type: 'SELLER_CAMPAIGN'};
-    await new Promise(r => setTimeout(r, 2000));   // ML tarda un instante en habilitar los ítems
-  }
-  const ok = await enTandas('/api/promociones/sumar', items, {
-    promo_id: P.promo ? P.promo.id : null, tipo: P.tipo,
-    desde: P.propia ? P.propia.desde : null, hasta: P.propia ? P.propia.hasta : null});
-  ok.forEach(it => { it.status = 'pending'; P.sel.delete(it.id); });
-  if (ok.length) {
-    const nombre = (P.promo && P.promo.name) || (P.propia && P.propia.nombre) || 'Descuentos individuales';
-    await guardarPlantilla(`${nombre} · ${new Date().toLocaleDateString('es-AR')}`, ok);
-  }
-  pintar();
-  $('resumen').innerHTML = `<b class="text-success">${ok.length} sumados</b>` +
-    (items.length - ok.length ? ` · <span class="text-danger">${items.length - ok.length} rechazados (ver motivo en cada fila)</span>` : '') +
-    (ok.length ? ' · guardado como plantilla' : '');
+if (ALIAS) {
+  verTab(TAB);
+  if (TAB === 'sugerencias') pedir('/promociones/api/resultados?alias=' + encodeURIComponent(ALIAS)).then(j => { if (j.ok) $('n-resultados').textContent = j.resumen.total; });
+  else pedir('/promociones/api/sugerencias?alias=' + encodeURIComponent(ALIAS)).then(j => {
+    if (j.ok) { LISTAS = j.listas || []; pintarBanner(); if (j.actualizado) $('n-sugerencias').textContent = j.total_cuenta; }
+  });
+  setInterval(() => { if (TAB === 'resultados' && !ABIERTO) cargarResultados(); }, 30 * 60 * 1000);
 }
-
-async function quitarSeleccionados() {
-  const items = P.items.filter(it => P.sel.has(it.id) && ADENTRO.includes(it.status));
-  if (!confirm(`¿Quitar ${items.length} productos de “${P.promo.name || P.promo.id}”? Vuelven a su precio normal.`)) return;
-  const ok = await enTandas('/api/promociones/quitar', items, {promo_id: P.promo.id, tipo: P.tipo});
-  ok.forEach(it => { it.status = 'candidate'; P.sel.delete(it.id); });
-  pintar();
-}
-
-async function guardarPlantilla(nombre, items) {
-  const j = await api('/api/promociones/plantillas', {
-    nombre, tipo_origen: P.promo ? (P.promo.tipo_nombre || 'Campaña propia') : 'Descuento individual',
-    promo_origen: P.promo ? P.promo.id : null,
-    items: items.map(it => ({id: it.id, titulo: it.titulo, descuento_pct: +(descPct(it) || 0).toFixed(2)}))});
-  if (j.ok) { PLANTILLAS.unshift(j.plantilla); pintarPlantillas(); }
-  return j;
-}
-
-async function guardarSeleccionComoPlantilla() {
-  const items = P.items.filter(it => P.sel.has(it.id) && it._precio);
-  if (!items.length) return alert('Seleccioná productos con precio de promo.');
-  const nombre = prompt('Nombre de la plantilla:', (P.promo && P.promo.name) || (P.propia && P.propia.nombre) || '');
-  if (!nombre) return;
-  const j = await guardarPlantilla(nombre, items);
-  alert(j.ok ? 'Plantilla guardada.' : 'No se pudo guardar: ' + j.error);
-}
-
-function volver() {
-  $('vista-panel').style.display = 'none'; $('vista-lista').style.display = '';
-  P = null; PREFILL_PROPIA = null; $('np-plantilla').style.display = 'none';
-  cargarLista();
-}
-
-$('f-tipo').addEventListener('change', pintarLista);
-$('f-terminadas').addEventListener('change', pintarLista);
-$('np-desde').value = hoyISO(1); $('np-hasta').value = hoyISO(7);
-$('np-desde').min = hoyISO();
-cargarLista();
 </script>
 {% endblock %}

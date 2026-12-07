@@ -17248,6 +17248,19 @@ def _start_scheduler():
             description='Mide antes/después de los cambios aplicados y renueva las sugerencias vencidas.',
         )
 
+        # Promociones: vuelve a medir los Resultados cada 6 h y rehace las
+        # sugerencias que tengan más de 6 h.
+        def _job_promociones():
+            from web.promociones_routes import refrescar_todo
+            refrescar_todo()
+
+        jm.register_job(
+            'promociones_6h', _job_promociones,
+            IntervalTrigger(hours=6, timezone='America/Argentina/Buenos_Aires'),
+            name='Promociones',
+            description='Mide antes/durante/después de las promociones aplicadas y renueva las sugerencias.',
+        )
+
         # Job 12 — Mensajes automáticos post-venta (DESHABILITADO — API /messages/orders 404)
         # Requiere habilitación especial por parte de ML para la app.
         # Re-habilitar cuando ML apruebe el acceso a la API de mensajes post-venta.
@@ -18993,6 +19006,12 @@ except Exception as _e:
     print(f'[cambios_monitoreo] ERROR registrando las rutas: {_e}')
 
 try:
+    from web.promociones_routes import bp as _bp_promociones
+    app.register_blueprint(_bp_promociones)
+except Exception as _e:
+    print(f'[promociones] ERROR registrando las rutas: {_e}')
+
+try:
     from web.crear_publicacion_routes import bp as _bp_crear_publicacion
     app.register_blueprint(_bp_crear_publicacion)
 except Exception as _e:
@@ -19077,69 +19096,12 @@ def admin_restart():
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# Promociones — campañas de ML, campaña propia, descuentos y plantillas
+# Promociones — la pantalla vive en web/promociones_routes.py
 # ══════════════════════════════════════════════════════════════════════════════
-
-_PROMO_LOTE_MAX = 25   # ítems por request: el front manda en tandas y muestra avance
-
 
 def _promo_client(alias):
     from core.account_manager import AccountManager
     return AccountManager().get_client(_resolve_alias(alias))
-
-
-@app.route('/promociones/<alias>')
-def promociones_page(alias):
-    from modules.precio_motor import MARGEN_MINIMO_ACEPTABLE
-    return render_template('promociones.html', alias=alias, accounts=get_accounts(),
-                           margen_min_pct=MARGEN_MINIMO_ACEPTABLE * 100)
-
-
-@app.route('/api/promociones/<alias>/lista')
-def api_promociones_lista(alias):
-    from modules import promociones as pm
-    try:
-        promos = pm.listar_promociones(_promo_client(alias))
-    except Exception as e:
-        return jsonify({'ok': False, 'error': pm.error_legible(e)}), 502
-    return jsonify({'ok': True, 'promociones': promos,
-                    'plantillas': pm.cargar_plantillas(alias)})
-
-
-@app.route('/api/promociones/<alias>/conteo')
-def api_promociones_conteo(alias):
-    from modules import promociones as pm
-    pid, tipo = request.args.get('id', ''), request.args.get('tipo', '')
-    try:
-        client = _promo_client(alias)
-    except Exception as e:
-        return jsonify({'ok': False, 'error': str(e)}), 400
-    return jsonify({'ok': True,
-                    'candidatos': pm.contar_items(client, pid, tipo, 'candidate'),
-                    'adentro': pm.contar_items(client, pid, tipo, 'started')})
-
-
-@app.route('/api/promociones/<alias>/items')
-def api_promociones_items(alias):
-    """Ítems de una promoción (o todas las publicaciones activas si id='nueva')."""
-    from modules import promociones as pm
-    pid, tipo = request.args.get('id', ''), request.args.get('tipo', '')
-    try:
-        client = _promo_client(alias)
-        crudos = (pm.mis_items_activos(client) if pid == 'nueva'
-                  else pm.items_de_promocion(client, pid, tipo))
-        if tipo in ('LIGHTNING', 'DOD'):
-            pm.completar_limites(client, crudos, tipo)
-        detalles = pm.detalles_items(client, [i['id'] for i in crudos if i.get('id')])
-    except Exception as e:
-        return jsonify({'ok': False, 'error': pm.error_legible(e)}), 502
-    costos = load_json(os.path.join(CONFIG_DIR, 'costos.json')) or {}
-    fees = get_fee_rates()
-    # Comisión de cada publicación (con sus cuotas) guardada por el análisis diario
-    stock = load_json(os.path.join(DATA_DIR, f'stock_{safe(_resolve_alias(alias))}.json')) or {}
-    fees_item = {x['id']: x['fee_rate'] for x in stock.get('items', []) if x.get('fee_rate')}
-    items = pm.enriquecer(crudos, detalles, costos, lambda lt: get_rate(lt, fees), fees_item)
-    return jsonify({'ok': True, 'items': items, 'modo': pm.tipo_info(tipo)['modo']})
 
 
 @app.route('/api/promociones/<alias>/item/<item_id>')
@@ -19155,112 +19117,6 @@ def api_promociones_de_item(alias, item_id):
     for p_ in promos:
         p_['tipo_nombre'] = pm.tipo_info(p_.get('type'))['nombre']
     return jsonify({'ok': True, 'promociones': promos})
-
-
-@app.route('/api/promociones/sumar', methods=['POST'])
-def api_promociones_sumar():
-    """Suma una tanda de ítems. Cada uno se informa por separado: ML acepta
-    algunos y rechaza otros (precio no creíble, sin stock, etc.)."""
-    from modules import promociones as pm
-    data = request.get_json(silent=True) or {}
-    alias, pid, tipo = data.get('alias', ''), data.get('promo_id'), data.get('tipo', '')
-    items = (data.get('items') or [])[:_PROMO_LOTE_MAX]
-    desde, hasta = data.get('desde'), data.get('hasta')
-    if tipo == 'PRICE_DISCOUNT':
-        try:
-            pm.validar_fechas(desde, hasta)
-        except ValueError as e:
-            return jsonify({'ok': False, 'error': str(e)}), 400
-    try:
-        client = _promo_client(alias)
-    except Exception as e:
-        return jsonify({'ok': False, 'error': str(e)}), 400
-    resultados = []
-    for it in items:
-        iid = str(it.get('id', ''))
-        body = {}
-        try:
-            body = pm.body_para_sumar(tipo, pid, deal_price=it.get('deal_price'),
-                                      stock=it.get('stock'), offer_id=it.get('offer_id'),
-                                      desde=desde, hasta=hasta,
-                                      start_date=it.get('start_date'), finish_date=it.get('finish_date'),
-                                      top_deal_price=it.get('top_deal_price'))
-            r = pm.sumar_item(client, iid, body)
-            resultados.append({'id': iid, 'ok': True, 'price': (r or {}).get('price')})
-            _audit('PROMO_SUMAR', alias=alias, item_id=iid, tipo=tipo, promo=pid,
-                   deal_price=body.get('deal_price'), top_deal_price=body.get('top_deal_price'))
-        except Exception as e:
-            # Tipo y fecha enviada en el mensaje: sin eso no se distingue un
-            # rechazo de ML de un pedido que salió incompleto desde el panel
-            enviado = f" (fecha enviada {body['start_date']})" if body.get('start_date') else ' (sin fecha)'
-            resultados.append({'id': iid, 'ok': False, 'error': f'{pm.error_legible(e)} · {tipo}{enviado}'})
-            _audit('PROMO_SUMAR_ERROR', alias=alias, item_id=iid, tipo=tipo, promo=pid,
-                   body=body, error=str(e)[:300])
-        _time_module.sleep(0.15)
-    return jsonify({'ok': True, 'resultados': resultados})
-
-
-@app.route('/api/promociones/quitar', methods=['POST'])
-def api_promociones_quitar():
-    from modules import promociones as pm
-    data = request.get_json(silent=True) or {}
-    alias, pid, tipo = data.get('alias', ''), data.get('promo_id'), data.get('tipo', '')
-    try:
-        client = _promo_client(alias)
-    except Exception as e:
-        return jsonify({'ok': False, 'error': str(e)}), 400
-    resultados = []
-    for it in (data.get('items') or [])[:_PROMO_LOTE_MAX]:
-        iid = str(it.get('id', ''))
-        try:
-            pm.quitar_item(client, iid, tipo, pid, it.get('offer_id'))
-            resultados.append({'id': iid, 'ok': True})
-            _audit('PROMO_QUITAR', alias=alias, item_id=iid, tipo=tipo, promo=pid)
-        except Exception as e:
-            resultados.append({'id': iid, 'ok': False, 'error': pm.error_legible(e)})
-        _time_module.sleep(0.15)
-    return jsonify({'ok': True, 'resultados': resultados})
-
-
-@app.route('/api/promociones/crear-campana', methods=['POST'])
-def api_promociones_crear_campana():
-    from modules import promociones as pm
-    data = request.get_json(silent=True) or {}
-    alias = data.get('alias', '')
-    try:
-        camp = pm.crear_campana_propia(_promo_client(alias), data.get('nombre'),
-                                       data.get('desde'), data.get('hasta'))
-    except ValueError as e:
-        return jsonify({'ok': False, 'error': str(e)}), 400
-    except Exception as e:
-        return jsonify({'ok': False, 'error': pm.error_legible(e)}), 502
-    _audit('PROMO_CREAR_CAMPANA', alias=alias, promo=camp.get('id'), nombre=camp.get('name'))
-    return jsonify({'ok': True, 'campana': camp})
-
-
-@app.route('/api/promociones/plantillas', methods=['POST'])
-def api_promociones_plantilla_guardar():
-    from modules import promociones as pm
-    data = request.get_json(silent=True) or {}
-    alias = data.get('alias', '')
-    try:
-        _resolve_alias(alias)
-        p = pm.guardar_plantilla(alias, data.get('nombre'), data.get('tipo_origen', ''),
-                                 data.get('items') or [], data.get('promo_origen'))
-    except ValueError as e:
-        return jsonify({'ok': False, 'error': str(e)}), 400
-    return jsonify({'ok': True, 'plantilla': p})
-
-
-@app.route('/api/promociones/plantillas/borrar', methods=['POST'])
-def api_promociones_plantilla_borrar():
-    from modules import promociones as pm
-    data = request.get_json(silent=True) or {}
-    try:
-        alias = _resolve_alias(data.get('alias', ''))
-    except ValueError as e:
-        return jsonify({'ok': False, 'error': str(e)}), 400
-    return jsonify({'ok': pm.borrar_plantilla(alias, data.get('id', ''))})
 
 
 if __name__ == '__main__':

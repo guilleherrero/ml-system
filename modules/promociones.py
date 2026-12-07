@@ -19,12 +19,8 @@ import json
 import os
 import re
 import time
-import uuid
-from datetime import date, datetime
 
-from core.db_storage import db_load, db_save
 from core.ml_client import MLApiError
-from modules.precio_motor import margen_pct
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), '..', 'data')
 V2 = {'app_version': 'v2'}
@@ -124,38 +120,6 @@ def items_de_promocion(client, promo_id: str, tipo: str, status: str | None = No
     return out
 
 
-def contar_items(client, promo_id: str, tipo: str, status: str) -> int | None:
-    try:
-        data = client._get(f'/seller-promotions/promotions/{_promo(promo_id)}/items',
-                           {**V2, 'promotion_type': tipo, 'status': status, 'limit': 1})
-    except (MLApiError, ValueError):
-        return None
-    total = (data.get('paging') or {}).get('total')
-    return total if isinstance(total, int) else len(data.get('results') or [])
-
-
-def detalles_items(client, ids: list[str]) -> dict:
-    """{item_id: datos de la publicación} en lotes de 20 (multiget de /items)."""
-    out = {}
-    attrs = ('id,title,thumbnail,price,available_quantity,listing_type_id,'
-             'seller_custom_field,permalink,status,catalog_listing')
-    for i in range(0, len(ids), 20):
-        lote = ids[i:i + 20]
-        for e in client._get('/items', {'ids': ','.join(lote), 'attributes': attrs}) or []:
-            b = e.get('body') or {}
-            if b.get('id'):
-                out[b['id']] = b
-    return out
-
-
-def mis_items_activos(client) -> list[dict]:
-    """Publicaciones activas (para armar una campaña propia desde cero)."""
-    from modules.monitor_posicionamiento import _get_all_active_items
-    return [{'id': it['id'], 'status': 'candidate', 'price': 0,
-             'original_price': it.get('price')}
-            for it in _get_all_active_items(client)]
-
-
 def promos_del_item(client, item_id: str) -> list[dict]:
     data = client._get(f'/seller-promotions/items/{_item(item_id)}', V2)
     return data if isinstance(data, list) else (data or {}).get('results') or []
@@ -188,66 +152,6 @@ def promo_activa_del_item(client, item_id: str) -> dict | None:
 
 
 # ── Margen ───────────────────────────────────────────────────────────────────
-
-def enriquecer(items: list[dict], detalles: dict, costos: dict, fee_rate_de,
-               fees_item: dict | None = None) -> list[dict]:
-    """Suma título, stock, SKU, costo y margen estimado con el precio de la promo.
-
-    fee_rate_de(listing_type) -> tasa total de ML (comisión + IVA + envío),
-    la misma que usa Mis Publicaciones.
-    """
-    out = []
-    for it in items:
-        iid = it.get('id')
-        d = detalles.get(iid, {})
-        original = float(it.get('original_price') or d.get('price') or 0)
-        sugerido = (it.get('suggested_discounted_price')
-                    or (it.get('price') if it.get('status') == 'candidate' else None)
-                    or it.get('max_discounted_price'))
-        precio_promo = float(it.get('price') or 0) or float(sugerido or 0) or None
-        costo = (costos.get(iid) or {}).get('costo')
-        fee = (fees_item or {}).get(iid) or fee_rate_de(d.get('listing_type_id') or '')
-        m_lista = margen_pct(original, costo, fee)
-        # Co-fondeada: ML pone su parte; el vendedor cobra lista menos SU %
-        if precio_promo and it.get('seller_percentage') is not None and original:
-            precio_promo = original * (1 - float(it['seller_percentage']) / 100)
-        m_promo = margen_pct(precio_promo, costo, fee) if precio_promo else None
-        out.append({
-            'id': iid,
-            'titulo': d.get('title') or iid,
-            'thumbnail': d.get('thumbnail'),
-            'permalink': d.get('permalink'),
-            'sku': d.get('seller_custom_field') or '',
-            'stock': d.get('available_quantity'),
-            'catalogo': bool(d.get('catalog_listing')),
-            'status': it.get('status'),
-            'offer_id': it.get('offer_id') or it.get('ref_id'),
-            # Relámpago / oferta del día: ML asigna el horario por ítem y
-            # exige que vuelva en el POST (sin esto: START_DATE cannot be null)
-            # Meli+: ML puede informar tope/sugerido del precio para compradores Meli+
-            'meli_raw': {k: v for k, v in it.items() if 'top' in k} or None,
-            'start_date': it.get('start_date'),
-            'finish_date': it.get('finish_date'),
-            'original_price': original,
-            'price': float(it.get('price') or 0),
-            'min_price': it.get('min_discounted_price'),
-            'max_price': it.get('max_discounted_price'),
-            'sugerido': sugerido,
-            'stock_min': (it.get('stock') or {}).get('min'),
-            'stock_max': (it.get('stock') or {}).get('max'),
-            'meli_pct': it.get('meli_percentage'),
-            'seller_pct': it.get('seller_percentage'),
-            'costo': costo,
-            'fee_rate': fee,
-            'margen_lista_pct': _pct(m_lista),
-            'margen_promo_pct': _pct(m_promo),
-        })
-    return out
-
-
-def _pct(x):
-    return None if x is None else round(x * 100, 1)
-
 
 # ── Escritura ────────────────────────────────────────────────────────────────
 
@@ -305,47 +209,6 @@ def sumar_item(client, item_id: str, body: dict) -> dict:
         return client._post(path, body)
 
 
-def quitar_item(client, item_id: str, tipo: str, promo_id: str | None = None,
-                offer_id: str | None = None):
-    params = {**V2, 'promotion_type': tipo}
-    if promo_id and tipo != 'PRICE_DISCOUNT':
-        params['promotion_id'] = promo_id
-    if offer_id:
-        params['offer_id'] = offer_id
-    return client._delete(f'/seller-promotions/items/{_item(item_id)}', params)
-
-
-def validar_fechas(desde: str, hasta: str, hoy: date | None = None) -> tuple[date, date]:
-    """Reglas de ML para campañas propias y descuentos individuales."""
-    hoy = hoy or date.today()
-    try:
-        d = date.fromisoformat(desde)
-        h = date.fromisoformat(hasta)
-    except (TypeError, ValueError):
-        raise ValueError('Fechas inválidas (formato AAAA-MM-DD)')
-    if d < hoy:
-        raise ValueError('La fecha de inicio no puede ser anterior a hoy')
-    if h < d:
-        raise ValueError('La fecha de fin no puede ser anterior a la de inicio')
-    if (h - d).days + 1 > DIAS_MAX_PROPIA:
-        raise ValueError(f'Mercado Libre permite como máximo {DIAS_MAX_PROPIA} días')
-    return d, h
-
-
-def crear_campana_propia(client, nombre: str, desde: str, hasta: str) -> dict:
-    validar_fechas(desde, hasta)
-    nombre = (nombre or '').strip()
-    if not nombre:
-        raise ValueError('La campaña necesita un nombre')
-    return client._post('/seller-promotions/promotions?app_version=v2', {
-        'promotion_type': 'SELLER_CAMPAIGN',
-        'name': nombre[:60],
-        'sub_type': 'FLEXIBLE_PERCENTAGE',
-        'start_date': f'{desde}T00:00:00',
-        'finish_date': f'{hasta}T00:00:00',
-    })
-
-
 def error_legible(e: Exception) -> str:
     """El mensaje de ML sin el ruido del wrapper."""
     txt = str(e)
@@ -362,36 +225,3 @@ def error_legible(e: Exception) -> str:
 
 
 # ── Plantillas ───────────────────────────────────────────────────────────────
-
-def _plantillas_path(alias: str) -> str:
-    return os.path.join(DATA_DIR, f"promociones_plantillas_{alias.replace(' ', '_').replace('/', '-')}.json")
-
-
-def cargar_plantillas(alias: str) -> list[dict]:
-    return (db_load(_plantillas_path(alias)) or {}).get('plantillas', [])
-
-
-def guardar_plantilla(alias: str, nombre: str, tipo_origen: str, items: list[dict],
-                      promo_origen: str | None = None) -> dict:
-    """items: [{id, titulo, descuento_pct}]. Se guarda el %, no el precio:
-    al repetirla se calcula sobre el precio que tenga el producto ese día."""
-    limpios = [{'id': i['id'], 'titulo': (i.get('titulo') or '')[:120],
-                'descuento_pct': round(float(i.get('descuento_pct') or 0), 2)}
-               for i in items if i.get('id')]
-    if not limpios:
-        raise ValueError('La plantilla no tiene productos')
-    p = {'id': uuid.uuid4().hex[:10], 'nombre': (nombre or 'Sin nombre').strip()[:80],
-         'tipo_origen': tipo_origen, 'promo_origen': promo_origen,
-         'creada': datetime.now().strftime('%Y-%m-%d %H:%M'), 'items': limpios}
-    todas = cargar_plantillas(alias)
-    todas.insert(0, p)
-    db_save(_plantillas_path(alias), {'plantillas': todas[:100]})
-    return p
-
-
-def borrar_plantilla(alias: str, plantilla_id: str) -> bool:
-    todas = cargar_plantillas(alias)
-    quedan = [p for p in todas if p['id'] != plantilla_id]
-    db_save(_plantillas_path(alias), {'plantillas': quedan})
-    return len(quedan) != len(todas)
-
