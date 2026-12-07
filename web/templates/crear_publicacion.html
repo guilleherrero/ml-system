@@ -285,7 +285,7 @@ async function elegirCatalogo(id, nombre) {
 // ── 3. Título (IA) ───────────────────────────────────────────────────────────
 function botonIA() {
   if (IA_POLL) return `<div class="cp-aviso gris"><span class="spinner-border spinner-border-sm"></span> <span id="ia-txt">Generando con IA… suele tardar 2 a 4 minutos. Podés seguir con otros pasos.</span></div>`;
-  return `<button class="btn btn-primary" onclick="pedirIA()"><i class="bi bi-stars"></i> ${B.ia ? 'Volver a generar' : 'Generar con IA'} (≈ US$ ${COSTO_IA.toFixed(2).replace('.', ',')})</button>`;
+  return `<button class="btn btn-primary" onclick="pedirIA()"><i class="bi bi-stars"></i> ${B.ia ? 'Volver a generar' : 'Generar con IA'}</button>`;
 }
 function pedirIA() {
   confirmar('¿Generar título, ficha y descripción con IA?', `<p>Usa el mismo motor que <b>Optimizar con IA</b>: busca lo que la gente escribe en ML, mira a la competencia y arma 3 títulos, la ficha técnica y la descripción.</p>
