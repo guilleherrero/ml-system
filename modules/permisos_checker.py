@@ -44,16 +44,16 @@ PERMISOS_CATALOGO = [
     {
         'id': 'publicidad_read',
         'nombre': 'Publicidad (lectura)',
-        'que_desbloquea': 'Ver métricas de campañas Meli ADS, ROAS, gasto, ítems en ads.',
-        'afecta_secciones': ['/meli-ads'],
+        'que_desbloquea': 'Ver impresiones y gasto de publicidad por publicación.',
+        'afecta_secciones': ['/publicaciones-nuevo', '/promociones'],
         'critico': False,
     },
     {
         'id': 'publicidad_write',
         'nombre': 'Publicidad (escritura)',
-        'que_desbloquea': 'Pausar campañas, cambiar presupuesto, mover productos.',
-        'afecta_secciones': ['/meli-ads'],
-        'critico': True,   # bloquea acción real, no solo visualización
+        'que_desbloquea': 'Cambiar campañas de publicidad desde el sistema (hoy no se usa).',
+        'afecta_secciones': [],
+        'critico': False,
     },
     {
         'id': 'items_busqueda',

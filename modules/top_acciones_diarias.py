@@ -343,8 +343,8 @@ def _candidates_ads(alias: str) -> list[Oportunidad]:
             descripcion=f"PAUSAR ADS de {sku} — ${spend:,.0f} gastados, ${revenue:,.0f} en ventas",
             impacto_mensual_ars=gap,
             urgencia="alta" if gap >= 30000 else "media",
-            cta_label="Pausar →",
-            cta_url=f"/meli-ads",
+            cta_label="Ver publicaciones →",
+            cta_url=f"/publicaciones-nuevo/{alias}",
             fuente="ads",
             snapshot={
                 "sku":         sku,

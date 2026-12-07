@@ -1306,7 +1306,7 @@ Lo construido y deployado en esta sesion, en orden:
 - **`price_to_win` con backoff**: un 429 se descartaba igual que "no compite".
 - **Pantalla `/cerebro/<alias>`**: bandeja, midiendo, veredictos, aprendizajes y
   competidores. Existian 14 endpoints y ninguna pantalla.
-- **Bookmarklet "Enviar a Cerebro"** (`/bookmarklet/<alias>`): panel con foto,
+- **Bookmarklet "Enviar a Cerebro"** (`/competencia/capturar/<alias>`, antes `/bookmarklet/<alias>`): panel con foto,
   precio y vendedor para elegir competidores uno por uno. Unica via que queda.
 - **`modules/grupos_producto.py`** (bloque 8.7).
 - **Optimizar IA usa los competidores confirmados del grupo.**
@@ -1412,7 +1412,7 @@ el Sprint 5 (generador de titulos, llama a `seo_optimizer.py`).
 - `tests/test_precio_motor.py`: 11 tests nuevos (Caso A ROI, Caso B margen,
   Caso C escalera + efecto umbral, 7 casos borde). 42/42 tests pasan (los 4
   modulos que ya usaban `precio_motor.py` siguen sin romperse).
-- Pantalla Modo B (producto nuevo, sin publicacion todavia): `/pricing/nuevo`
+- Pantalla Modo B (producto nuevo, sin publicacion todavia): `/pricing/nuevo` (eliminada el 07/12/2026)
   + `POST /api/pricing/calcular`. Prueba manual en local: carga sin ML, calcula
   las 3 estrategias, respeta el bloqueo cuando falta costo y marca el faltante
   cuando no hay precio de competidor. Nav agregado bajo "🚀 Lanzamientos".

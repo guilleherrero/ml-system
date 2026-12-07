@@ -206,12 +206,9 @@
      ('Reclamos y preguntas', '/clientes/' ~ ca, 'bi-chat-square-heart', p.startswith('/clientes') or p.startswith('/reputacion/') or p.startswith('/preguntas/'), 'badge-preguntas'),
      ('Prevención de moderaciones', '/moderaciones', 'bi-shield-exclamation', p.startswith('/moderaciones'), ''),
   ]),
-  ('Crecimiento', 'bi-rocket-takeoff', [
+  ('Competencia', 'bi-binoculars', [
+     ('Capturar competidores', '/competencia/capturar/' ~ ca, 'bi-bookmark-star', p == '/competencia' or p.startswith('/competencia/capturar/'), ''),
      ('Lanzar producto', '/lanzar-nuevo', 'bi-rocket-takeoff', p in ['/lanzar-nuevo', '/lanzamientos', '/evaluar-producto'], ''),
-     ('Precio de producto nuevo', '/pricing/nuevo', 'bi-plus-square', p == '/pricing/nuevo', ''),
-     ('Meli Ads', '/meli-ads', 'bi-megaphone', p.startswith('/meli-ads'), ''),
-     ('Calendario comercial', '/calendario', 'bi-calendar-event', p == '/calendario', ''),
-     ('Capturar competidores', '/bookmarklet/' ~ ca, 'bi-bookmark-star', p.startswith('/bookmarklet/'), ''),
   ]),
   ('Finanzas', 'bi-cash-stack', [
      ('Contabilidad', '/contabilidad', 'bi-journal-text', p.startswith('/contabilidad'), ''),
@@ -235,7 +232,7 @@
 ] %}
 
 {# Áreas que son una sola página con pestañas: en el menú, una entrada #}
-{% set con_pestanas = ['Precios y promos', 'Crecimiento', 'Configuración'] %}
+{% set con_pestanas = ['Precios y promos', 'Competencia', 'Configuración'] %}
 
 {% macro area(nombre, icono, items) %}
   {% set items = items | select | list %}

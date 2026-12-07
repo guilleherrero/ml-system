@@ -3,7 +3,7 @@ Calendario comercial — fechas clave de Argentina con conteo regresivo.
 
 Extraído de modules/radar_oportunidades.py en Sprint 5.4 al eliminar el
 Radar de Nichos. La parte de calendario sigue siendo usada por:
-  - web/app.py → build_calendario() helper (Dashboard, /calendario, sugerencias)
+  - web/app.py → build_calendario() helper (/panel y sugerencias); el Inicio usa proximas_fechas()
   - CLI: python main.py calendario
 """
 
