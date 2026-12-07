@@ -208,6 +208,7 @@
   ]),
   ('Competencia', 'bi-binoculars', [
      ('Capturar competidores', '/competencia/capturar/' ~ ca, 'bi-bookmark-star', p == '/competencia' or p.startswith('/competencia/capturar/'), ''),
+     ('Inteligencia competitiva', '/competencia/' ~ ca, 'bi-binoculars', p.startswith('/competencia/') and not p.startswith('/competencia/capturar/'), ''),
      ('Lanzar producto', '/lanzar-nuevo', 'bi-rocket-takeoff', p in ['/lanzar-nuevo', '/lanzamientos', '/evaluar-producto'], ''),
   ]),
   ('Finanzas', 'bi-cash-stack', [
