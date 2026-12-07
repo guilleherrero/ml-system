@@ -19145,20 +19145,6 @@ def api_ping():
 
 # ── Permisos API (Sprint 4.5) ────────────────────────────────────────────────
 
-@app.route('/api/tmp-token-ml/<alias>')
-def api_tmp_token_ml(alias):
-    """TEMPORAL (07/12/2026): prueba IP Render vs app bloqueada. Borrar enseguida."""
-    import hmac
-    esperado = os.environ.get('MCP_API_TOKEN', '').strip()
-    dado = request.headers.get('Authorization', '').removeprefix('Bearer ').strip()
-    if not esperado or not hmac.compare_digest(dado, esperado):
-        return jsonify({'ok': False}), 403
-    from core.account_manager import AccountManager as _AM
-    c = _AM().get_client(alias)
-    c._ensure_token()
-    return jsonify({'ok': True, 't': c.account.access_token, 'uid': c.account.user_id})
-
-
 @app.route('/api/check-permisos/<alias>')
 def api_check_permisos(alias):
     """Devuelve el estado de los 5 permisos para una cuenta. Usa cache 6h salvo ?refresh=1."""
