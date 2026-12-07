@@ -426,6 +426,7 @@ def armar_pendientes(alias: str, preguntas: list[dict], reclamos: list[dict],
                     'cliente': apodos.get(q.get('comprador_id')) or 'Comprador',
                     'texto': q.get('texto') or '', 'producto': q.get('producto') or '',
                     'item_id': q.get('item_id'), 'horas': h, 'urgencia': urgencia('pregunta', h),
+                    'conversacion': f"{q.get('comprador_id')}-{q.get('item_id')}" if q.get('comprador_id') else None,
                     'url': f'/clientes/{alias}?tab=preguntas', 'cta': 'Responder'})
     for r in reclamos:
         if not r.get('me_toca'):
@@ -440,6 +441,8 @@ def armar_pendientes(alias: str, preguntas: list[dict], reclamos: list[dict],
                     'texto': ' — '.join(x for x in (r.get('motivo'), texto) if x),
                     'producto': r.get('producto') or '', 'item_id': r.get('item_id'),
                     'horas': h, 'urgencia': urgencia('reclamo', h), 'vence': r.get('vence'),
+                    'accion_mensaje': next((a['action'] for a in r.get('acciones') or [] if a.get('action') in
+                                            ('send_message_to_complainant', 'send_message_to_mediator')), None),
                     'url': f'/clientes/{alias}', 'cta': 'Atender'})
     return out
 

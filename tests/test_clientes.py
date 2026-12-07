@@ -222,3 +222,13 @@ def test_borrador_usa_los_datos_reales_de_la_publicacion(monkeypatch, store):
                  'Full', 'Faja de neoprene premium', 'Es unisex', 'Sí, gratis.', '¿Tienen talle M?'):
         assert dato in u, dato
     assert 'Novara Fajas' in visto['sistema'] and '⚠️ completar' in visto['sistema']
+
+
+def test_inicio_trae_lo_necesario_para_responder_con_ia():
+    from modules import inicio_dashboard as ini
+    filas = ini.armar_pendientes('A', [{'id': '9', 'texto': 'hola', 'item_id': 'MLA1', 'comprador_id': 7, 'horas_esperando': 2}],
+                                 [{'id': '5', 'me_toca': True, 'acciones': [{'action': 'refund'},
+                                                                            {'action': 'send_message_to_complainant'}]}], {})
+    p = next(f for f in filas if f['tipo'] == 'pregunta')
+    r = next(f for f in filas if f['tipo'] == 'reclamo')
+    assert p['conversacion'] == '7-MLA1' and r['accion_mensaje'] == 'send_message_to_complainant'

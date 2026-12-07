@@ -76,6 +76,13 @@
 .espera.rojo{color:var(--color-critical-500)} .espera.amarillo{color:var(--color-warning-700)} .espera.verde{color:var(--color-success-500)}
 .in-pend .acc{display:flex;gap:.3rem;flex-wrap:wrap;justify-content:flex-end}
 .in-pend .acc .btn{font-size:.75rem;padding:.2rem .6rem}
+.in-resp{flex:1 1 100%;margin-left:1.5rem}
+.in-resp textarea{font-size:.85rem;min-height:110px}
+.in-resp textarea[readonly]{background:var(--app-surface-2)}
+.in-resp .av{font-size:.78rem;color:var(--color-critical-700);margin:.3rem 0;padding-left:1rem}
+.in-resp .bt{display:flex;gap:.35rem;flex-wrap:wrap;align-items:center;margin-top:.4rem}
+.in-resp .bt .btn{font-size:.75rem;padding:.2rem .6rem}
+@media (max-width:700px){.in-resp{margin-left:0}}
 .in-vacio{padding:1.6rem .5rem;text-align:center;color:var(--app-muted);border:1px dashed var(--app-border);border-radius:var(--radius-card)}
 .in-error{padding:.8rem 1rem;border:1px solid var(--color-critical-400);border-radius:var(--radius-ctl);color:var(--color-critical-700);
   background:var(--color-critical-100);font-size:.85rem}
@@ -424,11 +431,67 @@ function pintarPendientes() {
       <div class="lado">
         <span class="espera ${x.urgencia}">${x.tipo === 'promo' ? (x.horas ? 'Desde hace ' + espera(x.horas) : 'Desde hoy') : 'Esperando ' + espera(x.horas)}</span>
         <div class="acc">
-          <a class="btn btn-sm btn-primary" href="${esc(x.url)}">${esc(x.cta)}</a>
+          ${puedeIA(x) ? `<button class="btn btn-sm btn-primary" onclick="abrirResp('${esc(x.key)}')"><i class="bi bi-stars me-1"></i>Responder IA</button>
+            <a class="btn btn-sm btn-outline-primary" href="${esc(x.url)}">${esc(x.cta)}</a>` : `<a class="btn btn-sm btn-primary" href="${esc(x.url)}">${esc(x.cta)}</a>`}
           ${x.tipo === 'promo' ? '' : `<button class="btn btn-sm btn-outline-secondary" onclick="resolver('${esc(x.key)}')"><i class="bi bi-check2 me-1"></i>Marcar como resuelto</button>`}
         </div>
       </div>
+      ${RESP[x.key] ? htmlResp(x) : ''}
     </div>`).join('');
+}
+
+// ── Responder con IA desde el Inicio (mismo motor que Clientes) ──────
+const RESP = {};
+const puedeIA = x => (x.tipo === 'pregunta' && x.conversacion) || (x.tipo === 'reclamo' && x.accion_mensaje);
+const pendDe = key => PEND.find(y => y.key === key);
+function abrirResp(key) {
+  if (RESP[key]) delete RESP[key]; else RESP[key] = {texto: '', avisos: [], ia: false, editando: true, estado: ''};
+  pintarPendientes();
+  if (RESP[key]) generarResp(key);
+}
+function htmlResp(x) {
+  const b = RESP[x.key], ro = b.ia && !b.editando;
+  return `<div class="in-resp">
+    <textarea class="form-control" id="rt-${esc(x.key)}" maxlength="2000" ${ro ? 'readonly' : ''} placeholder="Escribí la respuesta…"
+      oninput="RESP['${esc(x.key)}'].texto=this.value">${esc(b.texto)}</textarea>
+    ${b.avisos.length ? `<ul class="av">${b.avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
+    <div class="bt">
+      <button class="btn btn-sm btn-primary" onclick="enviarResp('${esc(x.key)}')" ${b.ocupado ? 'disabled' : ''}>Enviar</button>
+      <button class="btn btn-sm btn-outline-secondary" onclick="RESP['${esc(x.key)}'].editando=true;pintarPendientes()" ${!ro ? 'disabled' : ''}>Editar</button>
+      <button class="btn btn-sm btn-outline-secondary" onclick="generarResp('${esc(x.key)}', true)" ${b.ocupado ? 'disabled' : ''}><i class="bi bi-stars"></i> Generar otra</button>
+      <span class="flat" style="font-size:.76rem">${esc(b.estado)}</span>
+    </div></div>`;
+}
+async function generarResp(key, otra) {
+  const x = pendDe(key), b = RESP[key];
+  if (!x || !b) return;
+  Object.assign(b, {ocupado: true, estado: 'Leyendo la publicación y armando el borrador…'}); pintarPendientes();
+  const j = await post('/clientes/api/borrador', {alias: x.alias, tipo: x.tipo, id: x.tipo === 'pregunta' ? x.conversacion : x.id,
+                                                   anterior: otra ? b.texto : ''});
+  if (!RESP[key]) return;
+  if (!j.ok) Object.assign(b, {ocupado: false, estado: j.error || 'No se pudo generar el borrador'});
+  else Object.assign(b, {ocupado: false, estado: '', texto: j.borrador.texto, avisos: j.borrador.avisos, ia: true,
+                         editando: !!j.borrador.faltantes.length});
+  pintarPendientes();
+}
+async function enviarResp(key) {
+  const x = pendDe(key), b = RESP[key];
+  const t = (document.getElementById('rt-' + key)?.value ?? b.texto).trim();
+  b.texto = t;
+  if (!t) { b.estado = 'La respuesta está vacía.'; return pintarPendientes(); }
+  if (t.includes('⚠️') || /\[completar/i.test(t)) { b.estado = 'Falta completar un dato marcado con ⚠️.'; return pintarPendientes(); }
+  const para = x.tipo === 'pregunta' ? `la pregunta de ${x.cliente}` : (x.accion_mensaje === 'send_message_to_mediator' ? 'el mediador de Mercado Libre' : `${x.cliente} (reclamo)`);
+  if (!confirm(`¿Enviar esta respuesta a ${para}?\n\n${t}`)) return;
+  Object.assign(b, {ocupado: true, estado: 'Enviando…'}); pintarPendientes();
+  const j = x.tipo === 'pregunta'
+    ? await post('/clientes/api/responder', {alias: x.alias, id: x.conversacion, texto: t})
+    : await post('/clientes/api/reclamo-accion', {alias: x.alias, claim_id: x.id, accion: x.accion_mensaje, texto: t});
+  if (!j.ok) { Object.assign(b, {ocupado: false, estado: j.error || 'No se pudo enviar'}); return pintarPendientes(); }
+  // la pregunta respondida (y las de la misma conversación) salen de la lista
+  const fuera = x.tipo === 'pregunta' ? PEND.filter(y => y.conversacion === x.conversacion).map(y => y.key) : [key];
+  fuera.forEach(k => delete RESP[k]);
+  PEND = PEND.filter(y => !fuera.includes(y.key));
+  pintarPendientes();
 }
 async function resolver(key) {
   const i = PEND.findIndex(x => x.key === key);
