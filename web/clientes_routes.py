@@ -9,6 +9,8 @@ Rutas de "Clientes" (Blueprint). El `before_request` global las protege.
   /clientes/api/preguntas                conversaciones con preguntas sin responder
   /clientes/api/borrador          POST   borrador con IA (no envía nada)
   /clientes/api/responder         POST   publica la respuesta (ya confirmado)
+  /clientes/api/quitar            POST   saca una conversación de pendientes sin responder
+  /clientes/api/volver            POST   deshace lo anterior
   /clientes/api/firma             POST   firma de la tienda para las respuestas
 """
 from flask import Blueprint, jsonify, redirect, render_template, request, session
@@ -152,6 +154,23 @@ def api_responder():
             pass
         return {'respondidas': ids}
     return _json(hacer)
+
+
+@bp.route('/clientes/api/quitar', methods=['POST'])
+def api_quitar():
+    """Saca una conversación de pendientes sin responderla (no toca ML)."""
+    d = request.get_json(silent=True) or {}
+
+    def hacer(a):
+        conv = cl.conversacion(_client(a), d.get('id', ''))
+        return {'claves': cl.quitar(a, conv)}
+    return _json(hacer)
+
+
+@bp.route('/clientes/api/volver', methods=['POST'])
+def api_volver():
+    d = request.get_json(silent=True) or {}
+    return _json(lambda a: {'vueltas': cl.volver(a, d.get('claves') or [])})
 
 
 @bp.route('/clientes/api/firma', methods=['POST'])

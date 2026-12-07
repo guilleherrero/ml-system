@@ -120,6 +120,11 @@
 </div>
 {% endif %}
 
+<div id="desh" style="display:none;position:fixed;left:50%;bottom:1.2rem;transform:translateX(-50%);z-index:1080;gap:.8rem;align-items:center;
+  background:var(--app-text);color:var(--app-surface);border-radius:999px;padding:.55rem 1rem;font-size:.84rem;max-width:92vw">
+  <span id="desh-txt"></span><button class="btn btn-sm btn-warning fw-semibold" onclick="deshacerQuitar()">Deshacer</button>
+</div>
+
 <div class="modal fade" id="confirmar" tabindex="-1">
   <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
     <div class="modal-header"><h5 class="modal-title" id="cf-tit"></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
@@ -407,9 +412,35 @@ function pintarPreguntas() {
         <span class="cl-plazo ${urg}">${hace(c.horas)}</span>
       </button>
       ${ABIERTO === k ? `<div class="cl-det"><div class="cl-chat">${hilo}</div>${borrador(k, 'Escribí tu respuesta o tocá “Responder IA”…')}
-        ${p.permalink ? `<div class="cl-aviso mt-2"><a href="${esc(p.permalink)}" target="_blank" rel="noopener">Ver la publicación</a></div>` : ''}</div>` : ''}
+        <div class="cl-btns mt-2">${p.permalink ? `<a class="cl-aviso" href="${esc(p.permalink)}" target="_blank" rel="noopener">Ver la publicación</a>` : ''}
+          <button class="btn btn-sm btn-link text-muted ms-auto" onclick="quitarConv('${esc(c.id)}')"><i class="bi bi-x-circle me-1"></i>Quitar de la lista</button></div></div>` : ''}
     </div>`;
   }).join('');
+}
+
+let DESH = null;
+async function quitarConv(id) {
+  const c = CONV.find(x => x.id === id); if (!c) return;
+  const j = await postJ('/clientes/api/quitar', {id});
+  if (!j.ok) return alert(j.error);
+  delete BORR['q' + id];
+  const pos = CONV.indexOf(c);
+  CONV = CONV.filter(x => x !== c); ABIERTO = null;
+  $('n-preguntas').textContent = CONV.length; $('n-preguntas').classList.toggle('hay', CONV.length > 0);
+  pintarPreguntas();
+  clearTimeout(DESH?.timer);
+  DESH = {conv: c, pos, claves: j.claves, timer: setTimeout(() => { $('desh').style.display = 'none'; DESH = null; }, 6000)};
+  $('desh-txt').textContent = `Pregunta de ${c.comprador} quitada de la lista (no se respondió en Mercado Libre).`;
+  $('desh').style.display = 'flex';
+}
+async function deshacerQuitar() {
+  if (!DESH) return;
+  const {conv, pos, claves, timer} = DESH; clearTimeout(timer); DESH = null; $('desh').style.display = 'none';
+  const j = await postJ('/clientes/api/volver', {claves});
+  if (!j.ok) return alert(j.error);
+  CONV.splice(Math.min(pos, CONV.length), 0, conv);
+  $('n-preguntas').textContent = CONV.length; $('n-preguntas').classList.toggle('hay', CONV.length > 0);
+  pintarPreguntas();
 }
 
 async function guardarFirma() {

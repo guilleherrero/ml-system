@@ -232,3 +232,25 @@ def test_inicio_trae_lo_necesario_para_responder_con_ia():
     p = next(f for f in filas if f['tipo'] == 'pregunta')
     r = next(f for f in filas if f['tipo'] == 'reclamo')
     assert p['conversacion'] == '7-MLA1' and r['accion_mensaje'] == 'send_message_to_complainant'
+
+
+def test_quitar_saca_la_conversacion_y_deshacer_la_vuelve(monkeypatch):
+    from modules import inicio_dashboard as ini
+    d = {}
+    monkeypatch.setattr(ini, 'db_load', lambda p: d.get(p))
+    monkeypatch.setattr(ini, 'db_save', lambda p, x: d.__setitem__(p, x))
+    conv = {'id': '7-MLA1', 'comprador': 'JUAN', 'producto': {'titulo': 'Faja'},
+            'pendientes': [{'id': 11, 'texto': 'hola', 'fecha': '2026-12-01'},
+                           {'id': 12, 'texto': 'sigue?', 'fecha': '2026-12-02'}]}
+    claves = cl.quitar('Novara', conv)
+    assert claves == ['pregunta:Novara:11', 'pregunta:Novara:12']
+    assert cl.sin_quitadas([conv], 'Novara', ini.archivados()) == []
+    # una pregunta nueva del mismo comprador la hace reaparecer, solo con lo nuevo
+    nueva = {**conv, 'pendientes': conv['pendientes'] + [{'id': 13, 'texto': 'y?', 'fecha': '2026-12-03'}]}
+    r = cl.sin_quitadas([nueva], 'Novara', ini.archivados())
+    assert [q['id'] for q in r[0]['pendientes']] == [13] and r[0]['desde'] == '2026-12-03'
+    # el Inicio tampoco la muestra
+    assert ini.armar_pendientes('Novara', [{'id': 11, 'texto': 'hola'}], [], ini.archivados()) == []
+    # deshacer no toca claves de otra cuenta
+    assert cl.volver('Novara', claves + ['pregunta:Otra:1']) == 2
+    assert len(cl.sin_quitadas([conv], 'Novara', ini.archivados())[0]['pendientes']) == 2

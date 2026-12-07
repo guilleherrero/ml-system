@@ -340,8 +340,43 @@ def conversacion(client, conv_id: str) -> dict:
             'pendientes': pend, 'anteriores': [_q(q) for q in qs if q.get('status') == 'ANSWERED']}
 
 
+def _clave(alias, qid):
+    from modules import inicio_dashboard as ini
+    return ini.clave('pregunta', alias, qid)
+
+
+def sin_quitadas(convs: list[dict], alias: str, archivados: dict) -> list[dict]:
+    """Saca las preguntas quitadas a mano (acá o con "Marcar como resuelto" en
+    el Inicio). Una pregunta nueva del mismo comprador tiene otro id: reaparece."""
+    out = []
+    for c in convs:
+        pend = [q for q in c['pendientes'] if _clave(alias, q['id']) not in archivados]
+        if pend:
+            out.append({**c, 'pendientes': pend, 'desde': pend[0]['fecha']})
+    return out
+
+
+def quitar(alias: str, conv: dict) -> list[str]:
+    """Saca la conversación de pendientes sin responder en ML."""
+    from modules import inicio_dashboard as ini
+    claves = []
+    for q in conv['pendientes']:
+        k = _clave(alias, q['id'])
+        ini.archivar({'key': k, 'tipo': 'pregunta', 'alias': alias, 'id': q['id'], 'cliente': conv.get('comprador'),
+                      'texto': q['texto'], 'producto': (conv.get('producto') or {}).get('titulo')})
+        claves.append(k)
+    return claves
+
+
+def volver(alias: str, claves: list[str]) -> int:
+    from modules import inicio_dashboard as ini
+    pref = f'pregunta:{alias}:'
+    return sum(ini.desarchivar(k) for k in claves if isinstance(k, str) and k.startswith(pref))
+
+
 def preguntas(client, alias: str) -> list[dict]:
-    convs = agrupar(sin_responder(client))
+    from modules import inicio_dashboard as ini
+    convs = sin_quitadas(agrupar(sin_responder(client)), alias, ini.archivados())
     info = items_basicos(client, [c['item_id'] for c in convs])
     nicks = apodos(client, [c['comprador_id'] for c in convs])
     ahora = datetime.now(timezone.utc)
