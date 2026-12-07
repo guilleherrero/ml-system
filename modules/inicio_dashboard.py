@@ -426,7 +426,7 @@ def armar_pendientes(alias: str, preguntas: list[dict], reclamos: list[dict],
                     'cliente': apodos.get(q.get('comprador_id')) or 'Comprador',
                     'texto': q.get('texto') or '', 'producto': q.get('producto') or '',
                     'item_id': q.get('item_id'), 'horas': h, 'urgencia': urgencia('pregunta', h),
-                    'url': f'/preguntas/{alias}', 'cta': 'Responder'})
+                    'url': f'/clientes/{alias}?tab=preguntas', 'cta': 'Responder'})
     for r in reclamos:
         if not r.get('me_toca'):
             continue   # le toca al comprador o a ML: no hay nada que hacer
@@ -440,7 +440,7 @@ def armar_pendientes(alias: str, preguntas: list[dict], reclamos: list[dict],
                     'texto': ' — '.join(x for x in (r.get('motivo'), texto) if x),
                     'producto': r.get('producto') or '', 'item_id': r.get('item_id'),
                     'horas': h, 'urgencia': urgencia('reclamo', h), 'vence': r.get('vence'),
-                    'url': f'/reputacion/{alias}', 'cta': 'Atender'})
+                    'url': f'/clientes/{alias}', 'cta': 'Atender'})
     return out
 
 

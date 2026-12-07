@@ -1,0 +1,427 @@
+{% extends "base.html" %}
+{% set tema_listo = true %}
+{% block title %} — Clientes{% endblock %}
+
+{% block content %}
+<style>
+.cl-act{display:flex;gap:.5rem;align-items:center;font-size:.78rem;color:var(--app-muted);flex-wrap:wrap}
+.cl-rep{border:1px solid var(--app-border);background:var(--app-surface);border-radius:var(--radius-card);padding:1rem 1.1rem;margin-bottom:1rem}
+.cl-rep-top{display:flex;gap:1.2rem;align-items:center;flex-wrap:wrap;margin-bottom:.9rem}
+.cl-termo{display:flex;gap:4px;flex:0 0 auto}
+.cl-termo span{width:46px;height:14px;border-radius:3px;opacity:.22}
+.cl-termo span.on{opacity:1;height:22px;margin-top:-4px;box-shadow:0 0 0 2px var(--app-surface),0 0 0 3px var(--app-text)}
+.t-rojo{background:#e3342f}.t-naranja{background:#f6993f}.t-amarillo{background:#ffd43b}.t-verde-claro{background:#a3d977}.t-verde{background:#2fb344}
+.cl-nivel{font-size:1.15rem;font-weight:800}
+.cl-chip{display:inline-block;font-size:.72rem;font-weight:800;border-radius:999px;padding:2px 10px;background:var(--app-surface-2);color:var(--app-text-2)}
+.cl-chip.lider{background:var(--color-warning-100);color:var(--color-warning-700)}
+.cl-chip.mejoro{background:var(--color-success-100);color:var(--color-success-700)}
+.cl-chip.empeoro{background:var(--color-critical-100);color:var(--color-critical-700)}
+.cl-chip.med{background:var(--color-critical-100);color:var(--color-critical-700)}
+.cl-chip.info{background:var(--color-info-100);color:var(--color-info-700)}
+.cl-mets{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.6rem}
+.cl-met{border:1px solid var(--app-border);border-radius:var(--radius-sm);padding:.65rem .8rem}
+.cl-met.cerca{border-color:var(--color-critical-500);background:var(--color-critical-100)}
+.cl-met .l{font-size:.76rem;color:var(--app-text-2);display:flex;gap:.4rem;align-items:center}
+.cl-met .n{font-size:1.35rem;font-weight:800;letter-spacing:-.02em}
+.cl-met .s{font-size:.74rem;color:var(--app-muted)}
+.cl-met .d{font-size:.78rem;margin-top:.3rem}
+.cl-met.cerca .d{color:var(--color-critical-700);font-weight:700}
+.dot{display:inline-block;width:.6rem;height:.6rem;border-radius:50%}
+.cl-barra{position:relative;height:6px;border-radius:3px;margin:.45rem 0 .15rem;display:flex;overflow:hidden}
+.cl-barra i{display:block;height:100%}
+.cl-barra b{position:absolute;top:-3px;width:3px;height:12px;background:var(--app-text);border-radius:2px}
+.cl-alerta{border:1px solid var(--color-critical-400);background:var(--color-critical-100);color:var(--color-critical-700);border-radius:var(--radius-sm);
+  padding:.55rem .8rem;font-size:.85rem;font-weight:700;margin-bottom:.8rem}
+.cl-tabs{display:flex;gap:.3rem;border-bottom:1px solid var(--app-border);margin-bottom:1rem}
+.cl-tabs button{border:0;background:none;padding:.55rem 1rem;font-weight:700;color:var(--app-text-2);border-bottom:2px solid transparent;margin-bottom:-1px}
+.cl-tabs button.on{color:var(--app-text);border-bottom-color:var(--app-text)}
+.cl-tabs .n{font-size:.7rem;background:var(--app-surface-2);border-radius:999px;padding:1px 7px;margin-left:.3rem}
+.cl-tabs .n.hay{background:var(--color-critical-500);color:#fff}
+.cl-lista{display:flex;flex-direction:column;gap:.6rem}
+.cl-item{border:1px solid var(--app-border);background:var(--app-surface);border-radius:var(--radius-card)}
+.cl-cab{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:.8rem;align-items:center;padding:.65rem .8rem;cursor:pointer;
+  background:none;border:0;width:100%;text-align:left;color:var(--app-text)}
+.cl-cab img,.cl-cab .sinimg{width:56px;height:56px;object-fit:contain;background:#fff;border-radius:var(--radius-sm)}
+.cl-cab .sinimg{display:flex;align-items:center;justify-content:center;color:var(--app-muted);background:var(--app-surface-2)}
+.cl-cab .tit{font-weight:600;font-size:.88rem;line-height:1.25}
+.cl-cab .meta{font-size:.76rem;color:var(--app-muted);margin-top:.2rem;display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
+.cl-cab .txt{font-size:.88rem;margin-top:.25rem}
+.cl-plazo{font-weight:800;font-size:.8rem;white-space:nowrap;text-align:right}
+.cl-plazo.rojo{color:var(--color-critical-500)} .cl-plazo.amarillo{color:var(--color-warning-700)} .cl-plazo.verde{color:var(--color-success-600,#1e8e3e)}
+.cl-det{border-top:1px solid var(--app-border);padding:.8rem 1rem 1rem}
+.cl-chat{display:flex;flex-direction:column;gap:.4rem;margin-bottom:.8rem;max-height:340px;overflow:auto}
+.cl-msg{max-width:85%;padding:.45rem .7rem;border-radius:10px;background:var(--app-surface-2);font-size:.84rem;word-break:break-word}
+.cl-msg .t{white-space:pre-wrap}
+.cl-msg.yo{align-self:flex-end;background:var(--color-info-100)}
+.cl-msg.ml{align-self:center;background:var(--color-warning-100)}
+.cl-msg .f{font-size:.7rem;color:var(--app-muted);margin-bottom:.15rem}
+.cl-msg.pend{border:2px solid var(--color-warning-500)}
+.cl-borr textarea{font-size:.88rem;min-height:120px}
+.cl-borr textarea[readonly]{background:var(--app-surface-2)}
+.cl-borr .cuenta{font-size:.72rem;color:var(--app-muted);text-align:right}
+.cl-avisos{font-size:.8rem;color:var(--color-critical-700);margin:.3rem 0;padding-left:1rem}
+.cl-btns{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.5rem;align-items:center}
+.cl-firma{display:flex;gap:.4rem;align-items:center;font-size:.8rem;color:var(--app-text-2);margin-bottom:.8rem;flex-wrap:wrap}
+.cl-firma input{width:auto;min-width:180px;font-size:.82rem}
+.cl-sec{font-size:.78rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--app-text-2);margin:1.1rem 0 .5rem}
+.cl-tabla{width:100%;font-size:.82rem;border-collapse:collapse}
+.cl-tabla th,.cl-tabla td{padding:.35rem .5rem;border-bottom:1px solid var(--app-border);text-align:left}
+.cl-vacio{padding:1.6rem .5rem;text-align:center;color:var(--app-muted);border:1px dashed var(--app-border);border-radius:var(--radius-card)}
+.cl-error{padding:.8rem 1rem;border:1px solid var(--color-critical-400);border-radius:var(--radius-ctl);color:var(--color-critical-700);background:var(--color-critical-100);font-size:.85rem}
+.cl-aviso{font-size:.76rem;color:var(--app-muted)}
+.esq{background:linear-gradient(90deg,var(--app-surface-2),var(--app-surface),var(--app-surface-2));background-size:200% 100%;animation:esq 1.2s infinite linear;border-radius:var(--radius-card)}
+@keyframes esq{to{background-position:-200% 0}}
+@media (max-width:700px){
+  .cl-cab{grid-template-columns:48px minmax(0,1fr)} .cl-cab img,.cl-cab .sinimg{width:48px;height:48px}
+  .cl-plazo{grid-column:1 / -1;text-align:left}
+  .cl-termo span{width:34px}
+  .cl-msg{max-width:95%}
+}
+</style>
+
+<div class="page-header">
+  <div>
+    <h1><i class="bi bi-chat-square-heart me-2 text-primary"></i>Clientes</h1>
+    <div class="sub">Reputación, reclamos y preguntas. Nada se envía a Mercado Libre sin tu confirmación.</div>
+  </div>
+  <div class="cl-act">
+    {% if cuentas|length > 1 %}
+    <select class="form-select form-select-sm" style="width:auto" onchange="location.href='/clientes/'+encodeURIComponent(this.value)+(TAB==='preguntas'?'?tab=preguntas':'')">
+      {% for c in cuentas %}<option value="{{ c }}" {{ 'selected' if c == alias }}>{{ c }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <span id="act"></span>
+    <button id="btn-act" class="btn btn-sm btn-outline-secondary" onclick="cargarTodo(true)"><i class="bi bi-arrow-clockwise"></i> Actualizar</button>
+  </div>
+</div>
+
+{% if not cuentas %}
+<div class="cl-vacio">No hay cuentas de Mercado Libre conectadas.</div>
+{% else %}
+<div id="rep" class="cl-rep"><div class="esq" style="height:150px"></div></div>
+
+<div class="cl-tabs">
+  <button id="t-reclamos" onclick="verTab('reclamos')">Reclamos <span class="n" id="n-reclamos">…</span></button>
+  <button id="t-preguntas" onclick="verTab('preguntas')">Preguntas <span class="n" id="n-preguntas">…</span></button>
+</div>
+
+<div id="p-reclamos">
+  <div id="r-lista" class="cl-lista">{% for i in range(3) %}<div class="esq" style="height:80px"></div>{% endfor %}</div>
+  <div id="r-extra"></div>
+</div>
+
+<div id="p-preguntas" style="display:none">
+  <div class="cl-firma">Las respuestas se firman como
+    <input id="firma" class="form-control form-control-sm" value="{{ firma }}" maxlength="60">
+    <button class="btn btn-sm btn-outline-secondary" onclick="guardarFirma()">Guardar firma</button>
+    <span id="firma-ok" class="cl-aviso"></span>
+  </div>
+  <div id="q-lista" class="cl-lista">{% for i in range(3) %}<div class="esq" style="height:80px"></div>{% endfor %}</div>
+</div>
+{% endif %}
+
+<div class="modal fade" id="confirmar" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title" id="cf-tit"></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body" id="cf-cuerpo"></div>
+    <div class="modal-footer">
+      <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+      <button class="btn btn-primary" id="cf-ok">Sí, enviar</button>
+    </div>
+  </div></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const ALIAS = {{ alias|tojson }}, LARGO = {{ largo_max|tojson }}, REFRESCO_MIN = 5;
+let TAB = {{ tab|tojson }}, RECL = null, CONV = [], ABIERTO = null, DETALLES = {}, BORR = {}, PEDIDO = {r: 0, q: 0};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => n == null ? '—' : '$' + Math.round(n).toLocaleString('es-AR');
+const num = (n, d = 0) => n == null ? '—' : Number(n).toLocaleString('es-AR', {maximumFractionDigits: d});
+const img = u => u ? `<img src="${esc(u)}" alt="" loading="lazy">` : '<div class="sinimg"><i class="bi bi-image"></i></div>';
+const fechaHora = iso => iso ? new Date(iso).toLocaleString('es-AR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '';
+const hace = h => h == null ? '' : h < 1 ? `hace ${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `hace ${Math.round(h)} h` : `hace ${Math.round(h / 24)} días`;
+const COLOR = {verde: 'verde', 'verde claro': 'verde-claro', amarillo: 'amarillo', naranja: 'naranja', rojo: 'rojo'};
+
+async function pedir(url, opts) {
+  try { const r = await fetch(url, opts); return await r.json(); }
+  catch (e) { return {ok: false, error: 'Sin conexión con el servidor'}; }
+}
+const postJ = (url, d) => pedir(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({alias: ALIAS, ...d})});
+const q = p => `${p}?alias=${encodeURIComponent(ALIAS)}`;
+const errorHtml = (t, fn) => `<div class="cl-error">${esc(t)} <button class="btn btn-sm btn-link p-0 ms-2" onclick="${fn}">Reintentar</button></div>`;
+
+function verTab(t) {
+  TAB = t;
+  for (const k of ['reclamos', 'preguntas']) { $('t-' + k).classList.toggle('on', t === k); $('p-' + k).style.display = t === k ? '' : 'none'; }
+  history.replaceState(null, '', location.pathname + (t === 'preguntas' ? '?tab=preguntas' : ''));
+}
+// No pisar lo que el usuario está escribiendo con el refresco automático
+const escribiendo = () => Object.values(BORR).some(b => (b.texto || '').trim()) || [...document.querySelectorAll('.cl-borr textarea')].some(t => t.value.trim());
+
+async function cargarTodo(manual) {
+  if (!manual && escribiendo()) return;
+  $('btn-act').disabled = true;
+  await Promise.all([cargarRep(), cargarReclamos(), cargarPreguntas()]);
+  $('btn-act').disabled = false;
+  $('act').textContent = 'Actualizado ' + new Date().toLocaleTimeString('es-AR', {hour: '2-digit', minute: '2-digit'}) + ` · se actualiza solo cada ${REFRESCO_MIN} min`;
+}
+
+// ── Reputación ───────────────────────────────────────────────────────────
+async function cargarRep() {
+  const j = await pedir(q('/clientes/api/reputacion'));
+  if (!j.ok) { $('rep').innerHTML = errorHtml(j.error || 'No se pudo leer la reputación', 'cargarRep()'); return; }
+  const r = j.reputacion, t = r.tendencia || {};
+  const segs = ['rojo', 'naranja', 'amarillo', 'verde-claro', 'verde'];
+  const on = COLOR[r.color];
+  const bar = m => {
+    const L = m.limites, tope = Math.max(L.naranja * 1.4, m.tasa_pct * 1.1), w = v => (v / tope * 100).toFixed(1) + '%';
+    return `<div class="cl-barra"><i class="t-verde" style="width:${w(L.verde)}"></i><i class="t-amarillo" style="width:${w(L.amarillo - L.verde)}"></i>
+      <i class="t-naranja" style="width:${w(L.naranja - L.amarillo)}"></i><i class="t-rojo" style="flex:1"></i>
+      <b style="left:${w(Math.min(m.tasa_pct, tope))}"></b></div>`;
+  };
+  $('rep').innerHTML = `
+    ${r.alerta ? `<div class="cl-alerta"><i class="bi bi-exclamation-triangle-fill me-1"></i>${esc(r.alerta)}</div>` : ''}
+    <div class="cl-rep-top">
+      <div class="cl-termo">${segs.map(s => `<span class="t-${s} ${s === on ? 'on' : ''}"></span>`).join('')}</div>
+      <div><div class="cl-nivel">Reputación ${esc(r.color)}</div>
+        <div class="cl-aviso">${num(r.ventas)} ventas concretadas${r.periodo ? ' en ' + esc(String(r.periodo).replace('days', 'días')) : ''}</div></div>
+      ${r.lider ? `<span class="cl-chip lider"><i class="bi bi-award-fill"></i> ${esc(r.lider)}</span>` : ''}
+      <span class="cl-chip ${t.estado || ''}" title="${t.parcial ? 'Todavía no hay datos de hace 30 días' : ''}">${t.estado === 'mejoro' ? '▲ ' : t.estado === 'empeoro' ? '▼ ' : ''}${esc(t.texto || '')}</span>
+      ${r.protegido_hasta ? `<span class="cl-chip info">Protegida hasta el ${esc(r.protegido_hasta.slice(8, 10) + '/' + r.protegido_hasta.slice(5, 7))} (color real: ${esc(r.nivel_real || '—')})</span>` : ''}
+    </div>
+    <div class="cl-mets">${r.metricas.map(m => `<div class="cl-met ${m.cerca ? 'cerca' : ''}">
+      <div class="l"><span class="dot t-${m.color}"></span>${esc(m.nombre)}</div>
+      <div class="n">${m.tasa_pct.toLocaleString('es-AR')} %</div>
+      <div class="s">${num(m.valor)} de ${num(m.base)} ventas · verde hasta ${m.limites.verde} %${m.lider ? ' · nivel MercadoLíder' : ''}</div>
+      ${bar(m)}
+      <div class="d">${esc(m.texto)}</div></div>`).join('')}</div>`;
+}
+
+// ── Reclamos ─────────────────────────────────────────────────────────────
+function plazo(h) {
+  if (h == null) return {txt: 'Sin plazo informado', cl: ''};
+  if (h < 0) return {txt: 'Venció ' + hace(-h), cl: 'rojo'};
+  const t = h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} días`;
+  return {txt: `Quedan ${t} para responder`, cl: h < 24 ? 'rojo' : h < 48 ? 'amarillo' : 'verde'};
+}
+
+async function cargarReclamos() {
+  const yo = ++PEDIDO.r;
+  const j = await pedir(q('/clientes/api/reclamos'));
+  if (yo !== PEDIDO.r) return;
+  if (!j.ok) { $('r-lista').innerHTML = errorHtml(j.error || 'No se pudieron leer los reclamos', 'cargarReclamos()'); return; }
+  RECL = j;
+  const n = j.pendientes.length;
+  $('n-reclamos').textContent = n; $('n-reclamos').classList.toggle('hay', n > 0);
+  pintarReclamos();
+}
+
+function htmlReclamo(r) {
+  const p = plazo(r.horas_restantes);
+  return `<div class="cl-item" id="rc-${r.id}">
+    <button class="cl-cab" onclick="abrir('r${r.id}')">
+      ${img(r.imagen)}
+      <div><div class="tit">${esc(r.producto || 'Producto')}</div>
+        <div class="meta"><span><b>${esc(r.comprador || 'Comprador')}</b></span><span>Venta #${esc(r.orden)}</span>
+          <span>${esc(r.motivo || '')}</span>${r.en_mediacion ? '<span class="cl-chip med">Mercado Libre intervino</span>' : ''}
+          ${r.afecta === 'si' ? '<span class="cl-chip med">Afecta la reputación</span>' : r.afecta === '48h' ? '<span class="cl-chip info">No afecta si lo resolvés en 48 h</span>' : ''}</div>
+        ${r.titulo ? `<div class="txt">${esc(r.titulo)}</div>` : ''}</div>
+      <span class="cl-plazo ${p.cl}">${p.txt}</span>
+    </button>
+    ${ABIERTO === 'r' + r.id ? `<div class="cl-det" id="det-r${r.id}">${detalleReclamo(r)}</div>` : ''}
+  </div>`;
+}
+
+function pintarReclamos() {
+  const j = RECL;
+  $('r-lista').innerHTML = j.pendientes.length ? j.pendientes.map(htmlReclamo).join('')
+    : '<div class="cl-vacio">No hay reclamos esperando una respuesta tuya 🎉</div>';
+  let extra = '';
+  if (j.esperando.length) extra += `<details class="mt-3"><summary class="cl-aviso">${j.esperando.length} reclamo(s) abiertos que esperan al comprador o a Mercado Libre</summary>
+    <div class="cl-lista mt-2">${j.esperando.map(htmlReclamo).join('')}</div></details>`;
+  if (j.total_archivados || j.productos.length) extra += `<details class="mt-3"><summary class="cl-aviso">Historial: ${j.total_archivados} reclamos cerrados y qué productos generan más</summary>
+    ${j.productos.length ? `<div class="cl-sec">Productos con más reclamos</div><table class="cl-tabla"><thead><tr><th>Producto</th><th>Reclamos</th><th>Motivo más común</th></tr></thead><tbody>
+      ${j.productos.map(p => `<tr><td>${esc(p.producto || p.item_id)}</td><td>${p.reclamos}</td><td>${esc(p.motivo)}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${j.archivados.length ? `<div class="cl-sec">Cerrados</div><table class="cl-tabla"><thead><tr><th>Cerrado</th><th>Producto</th><th>Comprador</th><th>Motivo</th></tr></thead><tbody>
+      ${j.archivados.map(a => `<tr><td>${fechaHora(a.cerrado)}</td><td>${esc(a.producto || '')}</td><td>${esc(a.comprador || '')}</td><td>${esc(a.motivo || '')}</td></tr>`).join('')}</tbody></table>` : ''}
+  </details>`;
+  $('r-extra').innerHTML = extra;
+}
+
+const QUIEN = {complainant: 'Comprador', respondent: 'Vos', mediator: 'Mercado Libre'};
+function detalleReclamo(r) {
+  const d = DETALLES[r.id];
+  if (!d) return '<div class="esq" style="height:120px"></div>';
+  if (d.error) return `<div class="cl-error">${esc(d.error)} <a href="${esc(r.url)}" target="_blank" rel="noopener">Abrir en Mercado Libre</a></div>`;
+  const msgs = (d.mensajes || []).slice().sort((a, b) => (a.message_date || a.date_created || '').localeCompare(b.message_date || b.date_created || ''));
+  const chat = msgs.map(m => `<div class="cl-msg ${m.sender_role === 'respondent' ? 'yo' : m.sender_role === 'mediator' ? 'ml' : ''}">
+    <div class="f">${esc(QUIEN[m.sender_role] || m.sender_role)} · ${fechaHora(m.message_date || m.date_created)}</div><span class="t">${esc(m.message)}</span></div>`).join('');
+  const acc = r.acciones || [];
+  const msgAcc = acc.find(a => a.action === 'send_message_to_complainant') || acc.find(a => a.action === 'send_message_to_mediator');
+  const otras = acc.filter(a => a.ejecutable && !a.action.startsWith('send_message'));
+  const enML = acc.filter(a => !a.ejecutable);
+  return `<div class="cl-chat">${chat || '<div class="cl-aviso">Sin mensajes todavía.</div>'}</div>
+    ${msgAcc ? borrador('r' + r.id, msgAcc.action === 'send_message_to_mediator' ? 'Escribile al mediador de Mercado Libre…' : 'Escribile al comprador…', msgAcc.action) : ''}
+    ${otras.length ? `<div class="cl-btns"><span class="cl-aviso">Resolver:</span>${otras.map(a => `<button class="btn btn-sm btn-outline-primary" onclick="pedirAccion('${r.id}','${a.action}')">${esc(a.nombre)}</button>`).join('')}</div>` : ''}
+    ${enML.length ? `<div class="cl-aviso mt-2">Se hace en Mercado Libre: ${enML.map(a => esc(a.nombre)).join(', ')}. <a href="${esc(r.url)}" target="_blank" rel="noopener">Abrir la venta</a></div>` : ''}`;
+}
+
+async function cargarDetalle(id) {
+  const j = await pedir(q('/clientes/api/reclamo/' + encodeURIComponent(id)));
+  DETALLES[id] = j.ok ? j.detalle : {error: j.error};
+  const r = buscarReclamo(id), el = $('det-r' + id);
+  if (r && el) el.innerHTML = detalleReclamo(r);
+}
+const buscarReclamo = id => RECL && [...RECL.pendientes, ...RECL.esperando].find(r => r.id === id);
+
+function abrir(k) {
+  ABIERTO = ABIERTO === k ? null : k;
+  if (k[0] === 'r') { pintarReclamos(); if (ABIERTO && !DETALLES[k.slice(1)]) cargarDetalle(k.slice(1)); }
+  else pintarPreguntas();
+}
+
+// ── Borrador (compartido por reclamos y preguntas) ───────────────────────
+function borrador(k, placeholder, accion) {
+  const b = BORR[k] || (BORR[k] = {texto: '', avisos: [], ia: false, editando: true, accion});
+  b.accion = accion || b.accion;
+  const ro = b.ia && !b.editando;
+  return `<div class="cl-borr">
+    <textarea id="tx-${k}" class="form-control" placeholder="${esc(placeholder)}" ${ro ? 'readonly' : ''} maxlength="${LARGO}"
+      oninput="BORR['${k}'].texto=this.value;$('cn-${k}').textContent=this.value.length">${esc(b.texto)}</textarea>
+    <div class="cuenta"><span id="cn-${k}">${b.texto.length}</span> / ${LARGO}</div>
+    ${b.avisos.length ? `<ul class="cl-avisos">${b.avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
+    <div class="cl-btns">
+      ${b.ia ? `<button class="btn btn-sm btn-primary" onclick="pedirEnvio('${k}')">Enviar</button>
+        <button class="btn btn-sm btn-outline-secondary" onclick="editar('${k}')" ${b.editando ? 'disabled' : ''}>Editar</button>
+        <button class="btn btn-sm btn-outline-secondary" id="gen-${k}" onclick="generar('${k}', true)"><i class="bi bi-stars"></i> Generar otra</button>`
+      : `<button class="btn btn-sm btn-outline-primary" id="gen-${k}" onclick="generar('${k}')"><i class="bi bi-stars"></i> Responder IA</button>
+        <button class="btn btn-sm btn-primary" onclick="pedirEnvio('${k}')">Enviar</button>`}
+      <span class="cl-aviso" id="st-${k}"></span>
+    </div></div>`;
+}
+
+function repintar(k) { if (k[0] === 'r') pintarReclamos(); else pintarPreguntas(); }
+function editar(k) { BORR[k].editando = true; repintar(k); setTimeout(() => $('tx-' + k)?.focus(), 50); }
+
+async function generar(k, otra) {
+  const b = BORR[k], btn = $('gen-' + k);
+  btn.disabled = true; $('st-' + k).textContent = 'Leyendo la publicación y armando el borrador…';
+  const j = await postJ('/clientes/api/borrador', {tipo: k[0] === 'r' ? 'reclamo' : 'pregunta', id: k.slice(1), anterior: otra ? b.texto : ''});
+  if (!j.ok) { btn.disabled = false; $('st-' + k).innerHTML = `<span class="text-danger">${esc(j.error)}</span>`; return; }
+  Object.assign(b, {texto: j.borrador.texto, avisos: j.borrador.avisos, ia: true, editando: !!j.borrador.faltantes.length});
+  repintar(k);
+}
+
+let MODAL = null;
+function confirmar(titulo, cuerpo, fn, txt) {
+  $('cf-tit').textContent = titulo; $('cf-cuerpo').innerHTML = cuerpo;
+  const ok = $('cf-ok'); ok.disabled = false; ok.textContent = txt || 'Sí, enviar';
+  ok.onclick = async () => { ok.disabled = true; ok.textContent = 'Enviando…'; await fn(); };
+  MODAL = MODAL || new bootstrap.Modal($('confirmar')); MODAL.show();
+}
+
+function problemas(t) {
+  const p = [];
+  if (!t.trim()) p.push('La respuesta está vacía.');
+  if (t.includes('⚠️') || /\[completar/i.test(t)) p.push('Falta completar un dato marcado con ⚠️.');
+  return p;
+}
+
+function pedirEnvio(k) {
+  const b = BORR[k], t = ($('tx-' + k)?.value ?? b.texto);
+  b.texto = t;
+  const p = problemas(t);
+  if (p.length) { $('st-' + k).innerHTML = `<span class="text-danger">${esc(p.join(' '))}</span>`; return; }
+  if (k[0] === 'r') {
+    const r = buscarReclamo(k.slice(1));
+    confirmar('¿Enviar este mensaje?', `<p class="mb-1"><b>${esc(r.producto || '')}</b> · ${esc(r.comprador || '')}</p>
+      <p class="mb-1 cl-aviso">${b.accion === 'send_message_to_mediator' ? 'Para el mediador de Mercado Libre' : 'Para el comprador'}</p>
+      <div class="cl-msg yo" style="max-width:100%"><span class="t">${esc(t)}</span></div>`, async () => {
+        const j = await postJ('/clientes/api/reclamo-accion', {claim_id: r.id, accion: b.accion, texto: t});
+        MODAL.hide();
+        if (!j.ok) return alert(j.error);
+        delete BORR[k]; delete DETALLES[r.id];
+        await cargarReclamos(); if (ABIERTO === k) cargarDetalle(r.id);
+      });
+  } else {
+    const c = CONV.find(x => 'q' + x.id === k);
+    confirmar('¿Enviar la respuesta?', `<p class="mb-1"><b>${esc(c.producto.titulo || c.item_id)}</b> · ${esc(c.comprador)}</p>
+      ${c.pendientes.length > 1 ? `<p class="cl-aviso mb-1">Se publica como respuesta de sus ${c.pendientes.length} preguntas pendientes.</p>` : ''}
+      <div class="cl-msg yo" style="max-width:100%"><span class="t">${esc(t)}</span></div><p class="cl-aviso mt-2 mb-0">La respuesta queda pública en la publicación.</p>`, async () => {
+        const j = await postJ('/clientes/api/responder', {id: c.id, texto: t});
+        MODAL.hide();
+        if (!j.ok) return alert(j.error);
+        delete BORR[k];
+        CONV = CONV.filter(x => x.id !== c.id); ABIERTO = null;
+        $('n-preguntas').textContent = CONV.length; $('n-preguntas').classList.toggle('hay', CONV.length > 0);
+        pintarPreguntas();
+      });
+  }
+}
+
+function pedirAccion(id, accion) {
+  const r = buscarReclamo(id), a = (r.acciones || []).find(x => x.action === accion);
+  const parcial = accion === 'allow_partial_refund';
+  const ofertas = ((DETALLES[id] || {}).parcial || {}).percentages || [];
+  confirmar(a.nombre + '?', `<p class="mb-2"><b>${esc(r.producto || '')}</b> · ${esc(r.comprador || '')} · Venta #${esc(r.orden)}</p>
+    ${parcial ? `<label class="form-label">Porcentaje a reembolsar</label><select id="pct" class="form-select">${(ofertas.length ? ofertas : [10, 20, 30, 50]).map(p => `<option value="${esc(p.percentage ?? p)}">${esc(p.percentage ?? p)} %</option>`).join('')}</select>` : ''}
+    <p class="cl-aviso mt-2 mb-0">Esta acción se ejecuta en Mercado Libre y no se puede deshacer desde acá.</p>`, async () => {
+      const j = await postJ('/clientes/api/reclamo-accion', {claim_id: id, accion, porcentaje: parcial ? $('pct').value : null});
+      MODAL.hide();
+      if (!j.ok) return alert(j.error);
+      delete DETALLES[id]; await cargarReclamos();
+    }, 'Sí, confirmar');
+}
+
+// ── Preguntas ────────────────────────────────────────────────────────────
+async function cargarPreguntas() {
+  const yo = ++PEDIDO.q;
+  const j = await pedir(q('/clientes/api/preguntas'));
+  if (yo !== PEDIDO.q) return;
+  if (!j.ok) { $('q-lista').innerHTML = errorHtml(j.error || 'No se pudieron leer las preguntas', 'cargarPreguntas()'); return; }
+  CONV = j.conversaciones;
+  $('n-preguntas').textContent = CONV.length; $('n-preguntas').classList.toggle('hay', CONV.length > 0);
+  pintarPreguntas();
+}
+
+function pintarPreguntas() {
+  if (!CONV.length) { $('q-lista').innerHTML = '<div class="cl-vacio">No hay preguntas pendientes 🎉</div>'; return; }
+  $('q-lista').innerHTML = CONV.map(c => {
+    const k = 'q' + c.id, p = c.producto || {}, ult = c.pendientes[c.pendientes.length - 1];
+    const urg = c.horas > 24 ? 'rojo' : c.horas > 12 ? 'amarillo' : 'verde';
+    const hilo = [...c.anteriores.flatMap(a => [
+        `<div class="cl-msg"><div class="f">${esc(c.comprador)} · ${fechaHora(a.fecha)}</div><span class="t">${esc(a.texto)}</span></div>`,
+        a.respuesta ? `<div class="cl-msg yo"><div class="f">Vos · ${fechaHora(a.respuesta_fecha)}</div><span class="t">${esc(a.respuesta)}</span></div>` : '']),
+      ...c.pendientes.map(x => `<div class="cl-msg pend"><div class="f">${esc(c.comprador)} · ${fechaHora(x.fecha)} · sin responder</div><span class="t">${esc(x.texto)}</span></div>`)].join('');
+    return `<div class="cl-item">
+      <button class="cl-cab" onclick="abrir('${k}')">
+        ${img(p.imagen)}
+        <div><div class="tit">${esc(p.titulo || c.item_id)}</div>
+          <div class="meta"><span><b>${esc(c.comprador)}</b></span>${p.precio != null ? `<span>${money(p.precio)}</span>` : ''}
+            ${p.stock != null ? `<span>Stock ${num(p.stock)}</span>` : ''}${c.anteriores.length ? `<span class="cl-chip info">Ya preguntó ${c.anteriores.length} ${c.anteriores.length === 1 ? 'vez' : 'veces'}</span>` : ''}
+            ${c.pendientes.length > 1 ? `<span class="cl-chip">${c.pendientes.length} preguntas</span>` : ''}</div>
+          <div class="txt">“${esc(ult.texto)}”</div></div>
+        <span class="cl-plazo ${urg}">${hace(c.horas)}</span>
+      </button>
+      ${ABIERTO === k ? `<div class="cl-det"><div class="cl-chat">${hilo}</div>${borrador(k, 'Escribí tu respuesta o tocá “Responder IA”…')}
+        ${p.permalink ? `<div class="cl-aviso mt-2"><a href="${esc(p.permalink)}" target="_blank" rel="noopener">Ver la publicación</a></div>` : ''}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+async function guardarFirma() {
+  const j = await postJ('/clientes/api/firma', {firma: $('firma').value});
+  $('firma-ok').textContent = j.ok ? 'Guardada ✓' : j.error;
+  if (j.ok) $('firma').value = j.firma;
+}
+
+if (ALIAS) {
+  verTab(TAB);
+  cargarTodo();
+  setInterval(() => cargarTodo(false), REFRESCO_MIN * 60 * 1000);
+}
+</script>
+{% endblock %}

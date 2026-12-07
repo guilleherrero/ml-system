@@ -117,6 +117,7 @@ _TOKEN_PRICES = {
     'claude-opus-4-7':            {'input': 15.0,  'output': 75.0},
     'claude-sonnet-4-6':          {'input':  3.0,  'output': 15.0},
     'claude-haiku-4-5-20251001':  {'input':  0.25, 'output':  1.25},
+    'claude-haiku-5-5':           {'input':  0.10, 'output':  0.50},
 }
 
 def _log_token_usage(funcion: str, modelo: str, input_tokens: int, output_tokens: int):
@@ -3982,63 +3983,8 @@ def api_postventa_mensaje_responder():
 
 @app.route('/preguntas/<alias>')
 def preguntas(alias):
-    import time as _t
-    all_accs = get_accounts()
-    account  = next((a for a in all_accs if a.get('alias') == alias), None)
-
-    questions = []
-    fetch_error = None
-
-    if account:
-        try:
-            token, user_id, heads = _ml_auth(alias)
-        except Exception:
-            token, user_id, heads = '', '', {}
-
-        try:
-            # Preguntas sin responder
-            r = req_lib.get('https://api.mercadolibre.com/questions/search',
-                params={'seller_id': user_id, 'status': 'UNANSWERED', 'limit': 50},
-                headers=heads, timeout=10)
-            raw_qs = r.json().get('questions', []) if r.ok else []
-
-            # Obtener títulos de items únicos
-            item_ids = list({q.get('item_id', '') for q in raw_qs if q.get('item_id')})
-            item_map = {}
-            for iid in item_ids[:20]:
-                ir = req_lib.get(f'https://api.mercadolibre.com/items/{iid}',
-                    params={'attributes': 'id,title'}, headers=heads, timeout=6)
-                if ir.ok:
-                    item_map[iid] = ir.json().get('title', iid)
-                _t.sleep(0.05)
-
-            for q in raw_qs:
-                iid = q.get('item_id', '')
-                # Calcular horas pendiente
-                _horas_pendiente = None
-                try:
-                    from datetime import timezone
-                    _dc = q.get('date_created', '')
-                    if _dc:
-                        _dt_q = datetime.fromisoformat(_dc.replace('Z', '+00:00'))
-                        _dt_now = datetime.now(timezone.utc)
-                        _horas_pendiente = round((_dt_now - _dt_q).total_seconds() / 3600, 1)
-                except Exception:
-                    pass
-                questions.append({
-                    'id':              q.get('id'),
-                    'text':            q.get('text', '').strip(),
-                    'date':            (q.get('date_created', '') or '')[:16].replace('T', ' '),
-                    'buyer':           (q.get('from') or {}).get('nickname', 'Comprador'),
-                    'item_id':         iid,
-                    'item_title':      item_map.get(iid, iid),
-                    'horas_pendiente': _horas_pendiente,
-                })
-        except Exception as e:
-            fetch_error = str(e)
-
-    return render_template('preguntas.html', alias=alias, questions=questions,
-                           fetch_error=fetch_error, accounts=all_accs)
+    # Reemplazada por Clientes → Preguntas (agrupa por conversación y responde con IA)
+    return redirect(f'/clientes/{alias}?tab=preguntas')
 
 
 @app.route('/api/generar-respuestas', methods=['POST'])
@@ -19004,6 +18950,12 @@ try:
     app.register_blueprint(_bp_cambios_monitoreo)
 except Exception as _e:
     print(f'[cambios_monitoreo] ERROR registrando las rutas: {_e}')
+
+try:
+    from web.clientes_routes import bp as _bp_clientes
+    app.register_blueprint(_bp_clientes)
+except Exception as _e:
+    print(f'[clientes] ERROR registrando las rutas: {_e}')
 
 try:
     from web.promociones_routes import bp as _bp_promociones

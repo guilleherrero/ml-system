@@ -203,7 +203,7 @@
      ('Promociones', '/promociones/' ~ ca, 'bi-percent', p.startswith('/promociones/'), ''),
   ]),
   ('Clientes', 'bi-chat-square-heart', [
-     ('Reputación y reclamos', '/reputacion/' ~ ca, 'bi-shield-check', p.startswith('/reputacion/') or p.startswith('/preguntas/'), 'badge-preguntas'),
+     ('Reclamos y preguntas', '/clientes/' ~ ca, 'bi-chat-square-heart', p.startswith('/clientes') or p.startswith('/reputacion/') or p.startswith('/preguntas/'), 'badge-preguntas'),
      ('Prevención de moderaciones', '/moderaciones', 'bi-shield-exclamation', p.startswith('/moderaciones'), ''),
   ]),
   ('Crecimiento', 'bi-rocket-takeoff', [
@@ -362,7 +362,7 @@
 <nav id="bottomnav" aria-label="Navegación rápida">
   <a href="/" class="{{ 'active' if p == '/' or p == '/hoy' or p == '/alertas' or p == '/panel' }}"><i class="bi bi-house"></i>Inicio</a>
   <a href="/publicaciones-nuevo/{{ ca }}" class="{{ 'active' if p.startswith('/publicaciones-nuevo') or p.startswith('/cambios') }}"><i class="bi bi-grid-1x2"></i>Publicaciones</a>
-  <a href="/reputacion/{{ ca }}" class="{{ 'active' if p.startswith('/reputacion/') or p.startswith('/preguntas/') }}"><i class="bi bi-chat-square-heart"></i>Clientes</a>
+  <a href="/clientes/{{ ca }}" class="{{ 'active' if p.startswith('/clientes') or p.startswith('/reputacion/') or p.startswith('/preguntas/') }}"><i class="bi bi-chat-square-heart"></i>Clientes</a>
   <a href="/promociones/{{ ca }}" class="{{ 'active' if p.startswith('/promociones/') }}"><i class="bi bi-tags"></i>Precios</a>
   <button onclick="document.body.classList.add('menu-abierto')"><i class="bi bi-list"></i>Más</button>
 </nav>
