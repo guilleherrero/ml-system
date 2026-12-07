@@ -87,6 +87,11 @@ def _error(e, alias=None):
         ajena = _cuenta_ajena(alias, consulta)
         if ajena:
             return ajena
+        if 'policy returned UNAUTHORIZED' in texto:
+            # el PolicyAgent de ML: el permiso no trae los alcances que pide esta consulta
+            return (f'Mercado Libre no le da permiso a la cuenta{" " + alias if alias else ""} para leer esto. '
+                    'Reconectala desde Configuración → Cuentas de Mercado Libre, con la sesión de ML '
+                    'iniciada en esa misma cuenta, y aceptá todos los permisos que pida.')
     if e.status_code == 401:
         pre = 'Mercado Libre no aceptó el permiso de la cuenta: reconectala.'
     elif e.status_code == 403:

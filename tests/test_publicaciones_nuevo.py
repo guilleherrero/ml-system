@@ -221,4 +221,4 @@ def test_error_403_nombra_la_cuenta_ajena(monkeypatch):
     assert 'NEOBUYBOX' in m and 'reconectá Novara' in m
     # si el token es del mismo usuario, queda el mensaje técnico
     monkeypatch.setattr(r, '_client', lambda a: type('X', (), {'get_me': lambda s: {'id': 55993545}})())
-    assert 'HTTP 403' in r._error(e, 'Novara')
+    assert 'Reconectala' in r._error(e, 'Novara')
