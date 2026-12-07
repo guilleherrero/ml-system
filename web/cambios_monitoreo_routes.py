@@ -11,6 +11,8 @@ protege como al resto.
   /cambios/api/monitoreo              cambios aplicados con antes/después
   /cambios/api/revertir        POST   vuelve al valor anterior
 """
+import time
+
 from flask import Blueprint, jsonify, redirect, render_template, request, session
 
 from modules import cambios_monitoreo as cm
@@ -40,9 +42,9 @@ def _por():
     return session.get('username') or 'usuario'
 
 
-def _error_ml(e):
+def _error_ml(e, alias=None):
     from web.publicaciones_nuevo_routes import _error
-    return _error(e)
+    return _error(e, alias)
 
 
 @bp.route('/cambios')
@@ -64,13 +66,15 @@ def api_sugerencias():
     if not alias:
         return jsonify({'ok': False, 'error': 'Cuenta no encontrada'}), 404
     snap = cm.sugerencias(alias)
-    if cm.vencido(snap):
+    reciente = time.time() - (cm._progreso.get(alias) or {}).get('ts_error', 0) < 300
+    if cm.vencido(snap) and not reciente:      # si recién falló, no se reintenta en cada consulta
         cm.recalcular(lambda: _client(alias), alias)
     prog = cm.calculando(alias)
-    err = (cm._progreso.get(alias) or {}).get('error') if not prog else None
+    fallo = (cm._progreso.get(alias) or {}) if not prog else {}
+    err = (_error_ml(fallo['exc'], alias) if fallo.get('exc') else fallo.get('error'))
     if not snap:
         if err:
-            return jsonify({'ok': False, 'error': _texto_error(err)}), 502
+            return jsonify({'ok': False, 'error': err}), 502
         return jsonify({'ok': True, 'calculando': prog or {'hecho': 0, 'total': 0}, 'items': []})
     tipo = request.args.get('tipo', '')
     prioridad = request.args.get('prioridad', '')
@@ -80,16 +84,9 @@ def api_sugerencias():
                              prioridad if prioridad in cm.PRIORIDADES else '',
                              request.args.get('q', ''))
     return jsonify({'ok': True, 'items': items, 'actualizado': snap['actualizado'],
-                    'calculando': prog, 'error_ultimo': _texto_error(err) if err else None,
+                    'calculando': prog, 'error_ultimo': err,
                     'total_sugerencias': sum(len(i['sugerencias']) for i in items),
                     'total_cuenta': sum(1 for i in snap['items'] for s in i['sugerencias'] if s['id'] not in ocultas)})
-
-
-def _texto_error(err: str) -> str:
-    if 'Token refresh failed' in err:
-        return ('El permiso de la cuenta con Mercado Libre venció: reconectala desde '
-                'Configuración → Cuentas de Mercado Libre.')
-    return f'No se pudieron analizar las publicaciones ({err[:200]}).'
 
 
 @bp.route('/cambios/api/actualizar', methods=['POST'])
@@ -110,7 +107,7 @@ def _accion(fn):
     except cm.NoSePuede as e:
         return jsonify({'ok': False, 'error': str(e)}), 409
     except Exception as e:
-        return jsonify({'ok': False, 'error': _error_ml(e)}), 502
+        return jsonify({'ok': False, 'error': _error_ml(e, alias)}), 502
 
 
 @bp.route('/cambios/api/aplicar', methods=['POST'])
@@ -145,7 +142,7 @@ def api_monitoreo():
     try:
         mon = cm.monitoreo(lambda: _client(alias), alias, forzar=request.args.get('forzar') == '1')
     except Exception as e:
-        return jsonify({'ok': False, 'error': _error_ml(e)}), 502
+        return jsonify({'ok': False, 'error': _error_ml(e, alias)}), 502
     cambios = cm.registro(alias)['cambios']
     return jsonify({'ok': True, 'actualizado': mon['actualizado'], 'cambios': cambios,
                     'metricas': mon['metricas'], 'resumen': cm.resumen(cambios, mon['metricas'])})

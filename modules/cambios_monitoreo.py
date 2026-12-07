@@ -699,7 +699,8 @@ def recalcular(client_fn, alias: str, esperar: bool = False) -> bool:
             _progreso.pop(alias, None)
         except Exception as e:
             _logger.exception('[cambios] análisis %s', alias)
-            _progreso[alias] = {**_progreso.get(alias, {}), 'error': str(e)}
+            _progreso[alias] = {**_progreso.get(alias, {}), 'error': str(e), 'exc': e,
+                               'ts_error': time.time()}
         finally:
             lock.release()
 

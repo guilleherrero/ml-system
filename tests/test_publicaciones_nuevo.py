@@ -207,3 +207,18 @@ def test_error_dice_que_consulta_fallo():
     from web.publicaciones_nuevo_routes import _error
     m = _error(MLApiError('GET /users/1/items/search failed: {"message":"invalid access token"}', 403))
     assert 'HTTP 403' in m and '/users/1/items/search' in m and 'invalid access token' in m
+
+
+def test_error_403_nombra_la_cuenta_ajena(monkeypatch):
+    import web.publicaciones_nuevo_routes as r
+
+    class C:
+        def get_me(self):
+            return {'id': 363281910, 'nickname': 'NEOBUYBOX'}
+    monkeypatch.setattr(r, '_client', lambda a: C())
+    e = MLApiError('GET /users/55993545/items/search failed: {"message":"At least one policy returned UNAUTHORIZED."}', 403)
+    m = r._error(e, 'Novara')
+    assert 'NEOBUYBOX' in m and 'reconectá Novara' in m
+    # si el token es del mismo usuario, queda el mensaje técnico
+    monkeypatch.setattr(r, '_client', lambda a: type('X', (), {'get_me': lambda s: {'id': 55993545}})())
+    assert 'HTTP 403' in r._error(e, 'Novara')

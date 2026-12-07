@@ -44,7 +44,26 @@ def _datos(alias, dias, forzar=False):
     return inst, pn.armar_filas(inst, ventas), per
 
 
-def _error(e):
+def _cuenta_ajena(alias, consulta):
+    """Si ML negó /users/{id}/... porque el permiso guardado es de OTRO usuario
+    de ML (pasó en nov 2026: Novara quedó con el de NEOBUYBOX), lo dice con nombre."""
+    import re
+    m = re.match(r'/users/(\d+)/', consulta or '')
+    if not alias or not m:
+        return None
+    try:
+        yo = _client(alias).get_me() or {}
+    except Exception:
+        return None
+    if str(yo.get('id')) == m.group(1):
+        return None
+    return (f'La cuenta {alias} está conectada con el usuario de Mercado Libre '
+            f'{yo.get("nickname") or yo.get("id")}, no con el dueño de estas publicaciones. '
+            f'Entrá a Mercado Libre con la cuenta correcta y después reconectá {alias} desde '
+            'Configuración → Cuentas de Mercado Libre (te va a pedir confirmar el reemplazo).')
+
+
+def _error(e, alias=None):
     """Mensaje para la pantalla con QUÉ consulta falló y qué dijo ML, para
     poder distinguir un token vencido de un permiso que falta."""
     import json
@@ -64,6 +83,10 @@ def _error(e):
     except ValueError:
         detalle = cuerpo or texto
     consulta = consulta.replace('GET ', '').split('?')[0]
+    if e.status_code in (401, 403):
+        ajena = _cuenta_ajena(alias, consulta)
+        if ajena:
+            return ajena
     if e.status_code == 401:
         pre = 'Mercado Libre no aceptó el permiso de la cuenta: reconectala.'
     elif e.status_code == 403:
@@ -102,7 +125,7 @@ def api_listado():
     try:
         inst, filas, per = _datos(alias, dias)
     except Exception as e:
-        return jsonify({'ok': False, 'error': _error(e)}), 502
+        return jsonify({'ok': False, 'error': _error(e, alias)}), 502
     sel = pn.ordenar(pn.filtrar(filas, estado, tipo, request.args.get('q', '')), orden)
     return jsonify({
         'ok': True, 'total': len(sel), 'total_cuenta': len(filas), 'pagina': n,
@@ -124,7 +147,7 @@ def api_detalle():
     try:
         inst, filas, per = _datos(alias, dias)
     except Exception as e:
-        return jsonify({'ok': False, 'error': _error(e)}), 502
+        return jsonify({'ok': False, 'error': _error(e, alias)}), 502
     fila = next((f for f in filas if f['item_id'] == item_id), None)
     if not fila:
         return jsonify({'ok': False, 'error': 'La publicación no está en esta cuenta'}), 404
@@ -157,5 +180,5 @@ def api_actualizar():
     try:
         inst = pn.instantanea(lambda: _client(alias), alias, dias, forzar=True)
     except Exception as e:
-        return jsonify({'ok': False, 'error': _error(e)}), 502
+        return jsonify({'ok': False, 'error': _error(e, alias)}), 502
     return jsonify({'ok': True, 'actualizado': inst['actualizado']})
