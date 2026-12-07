@@ -1,0 +1,698 @@
+{% extends "base.html" %}
+{% set tema_listo = true %}
+{% block title %} — Crear publicación{% endblock %}
+
+{% block content %}
+<style>
+.cp-wrap{display:grid;grid-template-columns:220px minmax(0,1fr);gap:1.2rem;align-items:start}
+.cp-pasos{position:sticky;top:1rem;display:flex;flex-direction:column;gap:.15rem;list-style:none;margin:0;padding:0}
+.cp-pasos button{display:flex;gap:.55rem;align-items:center;width:100%;border:0;background:none;text-align:left;padding:.45rem .6rem;border-radius:var(--radius-sm);color:var(--app-text-2);font-size:.86rem}
+.cp-pasos button .n{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:.72rem;font-weight:800;background:var(--app-surface-2);flex:none}
+.cp-pasos button.on{background:var(--app-surface);color:var(--app-text);font-weight:700;box-shadow:0 0 0 1px var(--app-border)}
+.cp-pasos button.on .n{background:var(--app-text);color:var(--app-surface)}
+.cp-pasos button.ok .n{background:var(--color-success-100);color:var(--color-success-700)}
+.cp-card{border:1px solid var(--app-border);background:var(--app-surface);border-radius:var(--radius-card);padding:1.1rem 1.2rem}
+.cp-card h2{font-size:1.05rem;font-weight:800;margin:0 0 .2rem}
+.cp-card .sub{font-size:.82rem;color:var(--app-muted);margin-bottom:1rem}
+.cp-pie{display:flex;gap:.5rem;justify-content:space-between;align-items:center;margin-top:1.1rem;padding-top:.9rem;border-top:1px solid var(--app-border);flex-wrap:wrap}
+.cp-aviso{border-radius:var(--radius-sm);padding:.65rem .8rem;font-size:.84rem;margin:.6rem 0}
+.cp-aviso.amar{background:var(--color-warning-100);color:var(--color-warning-700)}
+.cp-aviso.rojo{background:var(--color-danger-100,#fde8e8);color:var(--color-danger-700,#9b1c1c)}
+.cp-aviso.verde{background:var(--color-success-100);color:var(--color-success-700)}
+.cp-aviso.gris{background:var(--app-surface-2);color:var(--app-text-2)}
+.cp-op{display:flex;gap:.6rem;align-items:flex-start;border:1px solid var(--app-border);border-radius:var(--radius-sm);padding:.6rem .7rem;margin-bottom:.45rem;cursor:pointer}
+.cp-op.on{border-color:var(--app-text);box-shadow:0 0 0 1px var(--app-text)}
+.cp-op .t{font-weight:600}
+.cp-op .d{font-size:.76rem;color:var(--app-muted)}
+.cp-barra{height:8px;background:var(--app-surface-2);border-radius:99px;overflow:hidden}
+.cp-barra>div{height:100%;background:var(--color-success-500,#22a06b);transition:width .3s}
+.cp-attr{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:.6rem;align-items:center;padding:.35rem 0;border-bottom:1px dashed var(--app-border)}
+.cp-attr label{font-size:.83rem}
+.cp-attr .tag{font-size:.66rem;font-weight:800;border-radius:99px;padding:1px 7px;margin-left:.3rem;white-space:nowrap}
+.cp-attr .tag.req{background:var(--color-danger-100,#fde8e8);color:var(--color-danger-700,#9b1c1c)}
+.cp-attr .tag.imp{background:var(--app-surface-2);color:var(--app-text-2)}
+.cp-attr .tag.ia{background:var(--color-primary-100,#e7f0ff);color:var(--color-primary-700,#1d4ed8)}
+.cp-fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:.6rem}
+.cp-foto{position:relative;border:1px solid var(--app-border);border-radius:var(--radius-sm);overflow:hidden;background:#fff}
+.cp-foto img{width:100%;aspect-ratio:1;object-fit:contain;display:block}
+.cp-foto .b{position:absolute;inset:auto 0 0 0;display:flex;justify-content:space-between;background:rgba(0,0,0,.55);padding:2px}
+.cp-foto .b button{border:0;background:none;color:#fff;font-size:.8rem;padding:2px 6px}
+.cp-foto .pri{position:absolute;top:4px;left:4px;font-size:.66rem;font-weight:800;background:var(--app-text);color:var(--app-surface);border-radius:99px;padding:1px 7px}
+.cp-foto .lado{position:absolute;top:4px;right:4px;font-size:.66rem;background:rgba(0,0,0,.55);color:#fff;border-radius:99px;padding:1px 6px}
+.cp-check{list-style:none;padding:0;margin:0;font-size:.85rem}
+.cp-check li{padding:.2rem 0}
+.cp-check li i{margin-right:.35rem}
+.cp-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;margin:.6rem 0}
+.cp-kpi{background:var(--app-surface-2);border-radius:var(--radius-sm);padding:.6rem .7rem}
+.cp-kpi .l{font-size:.72rem;color:var(--app-muted);text-transform:uppercase;letter-spacing:.03em;font-weight:700}
+.cp-kpi .v{font-size:1.1rem;font-weight:800}
+.cp-kpi .s{font-size:.74rem;color:var(--app-muted)}
+.cp-tabla{width:100%;font-size:.84rem}
+.cp-tabla td{padding:.25rem 0}
+.cp-tabla td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.cp-prev{display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:1rem}
+.cp-prev img{width:100%;aspect-ratio:1;object-fit:contain;background:#fff;border:1px solid var(--app-border);border-radius:var(--radius-sm)}
+.cp-puntaje{font-size:2.2rem;font-weight:900;line-height:1}
+.cp-borr{display:flex;flex-direction:column;gap:.35rem;margin-bottom:1rem}
+.cp-borr a{display:flex;justify-content:space-between;gap:.5rem;border:1px solid var(--app-border);border-radius:var(--radius-sm);padding:.45rem .7rem;color:var(--app-text);text-decoration:none;font-size:.84rem}
+.cp-cont{font-size:.74rem;color:var(--app-muted);text-align:right}
+@media (max-width: 860px){
+  .cp-wrap{grid-template-columns:1fr}
+  .cp-pasos{position:static;flex-direction:row;overflow-x:auto;gap:.3rem;padding-bottom:.3rem}
+  .cp-pasos button{white-space:nowrap;padding:.35rem .5rem}
+  .cp-pasos button .txt{display:none}
+  .cp-pasos button.on .txt{display:inline}
+  .cp-attr{grid-template-columns:1fr}
+  .cp-prev{grid-template-columns:1fr}
+}
+</style>
+
+<div class="page-header">
+  <div>
+    <h1><i class="bi bi-plus-square me-2 text-primary"></i>Crear publicación</h1>
+    <div class="sub">Paso a paso, con el motor de Optimizar con IA para el texto y la Calculadora para el precio. Nunca se publica con menos de 35 % de margen.</div>
+  </div>
+  <div class="d-flex gap-2 align-items-center">
+    {% if cuentas|length > 1 %}
+    <select class="form-select form-select-sm" style="width:auto" onchange="location.href='/crear-publicacion/'+encodeURIComponent(this.value)">
+      {% for c in cuentas %}<option value="{{ c }}" {{ 'selected' if c == alias }}>{{ c }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <a class="btn btn-sm btn-outline-secondary" href="/crear-publicacion/{{ alias }}"><i class="bi bi-file-earmark-plus"></i> Nueva</a>
+  </div>
+</div>
+
+{% if not cuentas %}
+<div class="cp-aviso gris">No hay cuentas de Mercado Libre conectadas.</div>
+{% else %}
+<div class="cp-wrap">
+  <ol class="cp-pasos" id="pasos"></ol>
+  <div>
+    <div class="cp-card" id="paso"></div>
+    <div id="err" class="cp-aviso rojo d-none"></div>
+  </div>
+</div>
+
+<div class="modal fade" id="confirmar" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title" id="cf-tit"></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body" id="cf-cuerpo"></div>
+    <div class="modal-footer">
+      <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+      <button class="btn btn-primary" id="cf-ok">Confirmar</button>
+    </div>
+  </div></div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if cuentas %}
+<script src="{{ url_for('static', filename='js/calculadora_motor.js') }}"></script>
+<script>
+const ALIAS = {{ alias|tojson }};
+const MODALIDADES = {{ modalidades|tojson }};
+const GARANTIAS = {{ garantias|tojson }};
+const COSTO_IA = {{ costo_ia|tojson }};
+const BORRADORES = {{ borradores|tojson }};
+const BORRADOR_ID = {{ (borrador_id or '')|tojson }};
+const MARGEN_MIN = 35, TITULO_MAX = 60, FOTOS_REC = 6, LADO_MIN = 1200, DESC_MIN = 500;
+const COND = { new: 'Nuevo', used: 'Usado', refurbished: 'Reacondicionado' };
+const PASOS = ['Producto', 'Categoría', 'Título', 'Ficha técnica', 'Fotos', 'Descripción', 'Precio', 'Envío, stock y garantía', 'Revisión'];
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const plata = v => v == null || isNaN(v) ? '—' : '$ ' + Math.round(v).toLocaleString('es-AR');
+const pct = v => v == null || isNaN(v) ? '—' : (Math.round(v * 10) / 10).toLocaleString('es-AR') + ' %';
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, '').trim();
+
+// Estado de la publicación en armado. Es lo que se guarda como borrador.
+let B = {
+  paso: 1, producto: { nombre: '', marca: '', modelo: '', costo: '' }, condicion: 'new',
+  categoria: null, catalogo: null, ia: null, titulo: '', titulo_de_ia: false,
+  atributos: {}, fotos: [], descripcion: '', modalidad: '0', precio: '', promo: 0,
+  paquete: { peso: '', largo: '', ancho: '', alto: '' }, envio_gratis: false, stock: 1,
+  garantia: 'Garantía del vendedor', garantia_tiempo: '90 días', margen: null,
+};
+let ATTRS = null, CALC = null, CALC_KEY = '', IA_POLL = null, MODAL = null, CAMBIOS = false;
+
+function err(msg) { const e = $('err'); e.textContent = msg || ''; e.classList.toggle('d-none', !msg); }
+async function api(url, opts = {}) {
+  const sep = url.includes('?') ? '&' : '?';
+  const r = await fetch(url + (opts.method && opts.method !== 'GET' ? '' : sep + 'alias=' + encodeURIComponent(ALIAS)), opts);
+  let j = {};
+  try { j = await r.json(); } catch (e) { throw new Error('El servidor no respondió bien (HTTP ' + r.status + ').'); }
+  if (!j.ok) throw new Error(j.error || 'Error ' + r.status);
+  return j;
+}
+const post = (url, body) => api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ alias: ALIAS, ...body }) });
+
+function confirmar(titulo, cuerpo, fn, okTxt = 'Confirmar') {
+  $('cf-tit').textContent = titulo; $('cf-cuerpo').innerHTML = cuerpo; $('cf-ok').textContent = okTxt;
+  $('cf-ok').onclick = async () => { $('cf-ok').disabled = true; try { await fn(); MODAL.hide(); } finally { $('cf-ok').disabled = false; } };
+  MODAL = MODAL || new bootstrap.Modal($('confirmar')); MODAL.show();
+}
+function marcar() { CAMBIOS = true; }
+window.addEventListener('beforeunload', e => { if (CAMBIOS) { e.preventDefault(); e.returnValue = ''; } });
+
+// ── Validación por paso ──────────────────────────────────────────────────────
+function faltaEn(n) {
+  const p = B.producto;
+  if (n === 1) return !p.nombre.trim() ? 'Poné el nombre del producto.' : !(+p.costo > 0) ? 'Poné el costo: sin costo no se puede asegurar el 35 % de margen.' : '';
+  if (n === 2) return !B.categoria ? 'Elegí una categoría.' : '';
+  if (n === 3) return !B.titulo.trim() ? 'Elegí o escribí un título.' : B.titulo.length > TITULO_MAX ? 'El título pasa los 60 caracteres.' : '';
+  if (n === 4) { const f = ficha(); return f.faltan.length ? 'Faltan obligatorios: ' + f.faltan.slice(0, 4).join(', ') + '.' : ''; }
+  if (n === 5) return !B.fotos.length ? 'Subí al menos una foto.' : '';
+  if (n === 6) return '';
+  if (n === 7) return !(+B.precio > 0) ? 'Poné el precio.' : B.margen == null ? 'Esperá a que se verifique el margen con ML.' : B.margen < MARGEN_MIN / 100 - 1e-9 ? 'Con ese precio el margen queda debajo de 35 %.' : '';
+  if (n === 8) return !(+B.stock > 0) ? 'Poné el stock.' : '';
+  return '';
+}
+function ficha() {
+  if (!ATTRS) return { pct: 0, faltan: [], req: 0, totReq: 0 };
+  const lleno = a => String(B.atributos[a.id] ?? '').trim() !== '';
+  const req = ATTRS.filter(a => a.requerido), imp = ATTRS.filter(a => a.requerido || a.condicional || a.importante);
+  return { req: req.filter(lleno).length, totReq: req.length, imp: imp.filter(lleno).length, totImp: imp.length,
+           pct: imp.length ? Math.round(100 * imp.filter(lleno).length / imp.length) : 100,
+           faltan: req.filter(a => !lleno(a)).map(a => a.nombre) };
+}
+
+function pintarPasos() {
+  $('pasos').innerHTML = PASOS.map((t, i) => {
+    const n = i + 1, ok = n < B.paso && !faltaEn(n);
+    return `<li><button class="${n === B.paso ? 'on' : ''} ${ok ? 'ok' : ''}" onclick="ir(${n})"><span class="n">${ok ? '✓' : n}</span><span class="txt">${t}</span></button></li>`;
+  }).join('');
+}
+function ir(n) {
+  if (n > B.paso) for (let k = B.paso; k < n; k++) { const f = faltaEn(k); if (f) { B.paso = k; err(f); return pintar(); } }
+  err(''); B.paso = n; pintar(); window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function pie(extra = '') {
+  const atras = B.paso > 1 ? `<button class="btn btn-outline-secondary" onclick="ir(${B.paso - 1})"><i class="bi bi-arrow-left"></i> Atrás</button>` : '<span></span>';
+  const sig = B.paso < 9 ? `<button class="btn btn-primary" onclick="ir(${B.paso + 1})">Siguiente <i class="bi bi-arrow-right"></i></button>` : '';
+  return `<div class="cp-pie">${atras}<div class="d-flex gap-2 flex-wrap">${extra}<button class="btn btn-outline-secondary" onclick="guardar()"><i class="bi bi-save"></i> Guardar borrador</button>${sig}</div></div>`;
+}
+function pintar() { pintarPasos(); RENDER[B.paso](); }
+
+// ── 1. Producto ──────────────────────────────────────────────────────────────
+function paso1() {
+  const p = B.producto;
+  const borr = BORRADORES.filter(b => !b.publicada && b.id !== B.id);
+  $('paso').innerHTML = `
+    ${borr.length && !B.id ? `<div class="mb-2"><b style="font-size:.85rem">Seguir un borrador</b></div><div class="cp-borr">${borr.slice(0, 5).map(b =>
+      `<a href="?borrador=${esc(b.id)}"><span><b>${esc(b.nombre)}</b> <span class="text-muted">· paso ${b.paso} de 9</span></span><span class="text-muted">${esc((b.actualizado || '').slice(0, 10))}</span></a>`).join('')}</div>` : ''}
+    <h2>1. Producto</h2><div class="sub">Lo básico. El costo se usa para que el precio nunca deje menos de 35 % de margen.</div>
+    <div class="row g-3">
+      <div class="col-12"><label class="form-label">Nombre del producto *</label>
+        <input class="form-control" id="f-nombre" value="${esc(p.nombre)}" placeholder="Ej.: Cortador de pelo inalámbrico" oninput="B.producto.nombre=this.value;marcar()"></div>
+      <div class="col-sm-6"><label class="form-label">Marca</label>
+        <input class="form-control" value="${esc(p.marca)}" oninput="B.producto.marca=this.value;marcar()"></div>
+      <div class="col-sm-6"><label class="form-label">Modelo</label>
+        <input class="form-control" value="${esc(p.modelo)}" oninput="B.producto.modelo=this.value;marcar()"></div>
+      <div class="col-sm-6"><label class="form-label">Costo por unidad (con IVA, puesto en tu depósito) *</label>
+        <div class="input-group"><span class="input-group-text">$</span>
+        <input class="form-control" type="number" min="0" step="1" value="${esc(p.costo)}" oninput="B.producto.costo=this.value;B.margen=null;marcar()"></div></div>
+      <div class="col-sm-6"><label class="form-label">Condición</label>
+        <select class="form-select" onchange="B.condicion=this.value;marcar()">
+          ${Object.entries(COND).map(([v, t]) => `<option value="${v}" ${B.condicion === v ? 'selected' : ''}>${t}</option>`).join('')}
+        </select></div>
+    </div>${pie()}`;
+}
+
+// ── 2. Categoría y catálogo ──────────────────────────────────────────────────
+let CATS = null, CAT_Q = '';
+function textoProducto() { const p = B.producto; return [p.nombre, p.marca, p.modelo].filter(Boolean).join(' '); }
+async function paso2() {
+  const q = CAT_Q || textoProducto();
+  $('paso').innerHTML = `<h2>2. Categoría</h2><div class="sub">Sugerida por Mercado Libre a partir del producto. Si no es la correcta, buscá otra.</div>
+    <div class="input-group mb-3"><input class="form-control" id="cat-q" value="${esc(q)}" onkeydown="if(event.key==='Enter')buscarCat()">
+      <button class="btn btn-outline-secondary" onclick="buscarCat()"><i class="bi bi-search"></i> Buscar</button></div>
+    <div id="cats"><div class="text-muted small"><span class="spinner-border spinner-border-sm"></span> Buscando categorías…</div></div>
+    <div id="catalogo"></div>${pie()}`;
+  if (!CATS || CAT_Q !== q) await buscarCat(true); else pintarCats();
+  if (B.categoria && CATALOGO === null) buscarCatalogo();
+}
+async function buscarCat(auto) {
+  CAT_Q = auto ? (CAT_Q || textoProducto()) : $('cat-q').value.trim();
+  try {
+    CATS = (await api('/crear-publicacion/api/categorias?q=' + encodeURIComponent(CAT_Q))).categorias;
+    if (!B.categoria && CATS.length) elegirCat(0, true); else pintarCats();
+  } catch (e) { $('cats').innerHTML = `<div class="cp-aviso rojo">${esc(e.message)}</div>`; }
+}
+function pintarCats() {
+  if (!CATS.length) { $('cats').innerHTML = '<div class="cp-aviso amar">ML no sugirió categorías. Probá con otras palabras.</div>'; return; }
+  const lista = B.categoria && !CATS.some(c => c.id === B.categoria.id) ? [B.categoria, ...CATS] : CATS;
+  $('cats').innerHTML = lista.map((c, i) => `<div class="cp-op ${B.categoria && B.categoria.id === c.id ? 'on' : ''}" onclick="elegirCatObj(${esc(JSON.stringify(c))})">
+      <input type="radio" class="form-check-input mt-1" ${B.categoria && B.categoria.id === c.id ? 'checked' : ''}>
+      <div><div class="t">${esc(c.nombre)}</div><div class="d">${esc(c.id)}${c.dominio ? ' · ' + esc(c.dominio) : ''}</div></div></div>`).join('');
+  pintarCatalogo();
+}
+function elegirCat(i, auto) { elegirCatObj(CATS[i], auto); }
+function elegirCatObj(c, auto) {
+  const cambio = !B.categoria || B.categoria.id !== c.id;
+  B.categoria = c;
+  if (cambio) { ATTRS = null; B.catalogo = null; B.margen = null; CALC = null; if (!auto) marcar(); buscarCatalogo(); }
+  pintarCats();
+}
+let CATALOGO = null;
+async function buscarCatalogo() {
+  CATALOGO = 'cargando'; pintarCatalogo();
+  try { CATALOGO = (await api('/crear-publicacion/api/catalogo?q=' + encodeURIComponent(textoProducto()) + '&category_id=' + encodeURIComponent(B.categoria.id))).productos; }
+  catch (e) { CATALOGO = []; }
+  pintarCatalogo();
+}
+function pintarCatalogo() {
+  const el = $('catalogo'); if (!el) return;
+  if (CATALOGO === 'cargando') { el.innerHTML = '<div class="text-muted small mt-2"><span class="spinner-border spinner-border-sm"></span> Revisando si ya existe en el catálogo de ML…</div>'; return; }
+  if (!CATALOGO || !CATALOGO.length) { el.innerHTML = CATALOGO ? '<div class="cp-aviso verde"><i class="bi bi-check-circle"></i> No encontramos este producto en el catálogo de ML: la publicación va a tener página propia.</div>' : ''; return; }
+  const sel = B.catalogo && B.catalogo.producto_id;
+  el.innerHTML = `<div class="cp-aviso amar"><b><i class="bi bi-exclamation-triangle"></i> Este producto puede existir en el catálogo de Mercado Libre.</b>
+    Si es el mismo, ML lo va a mostrar en esa ficha compitiendo con los otros vendedores: el que tenga mejor precio y envío se lleva la venta.
+    Marcá cuál es para ver a qué precio venden.</div>
+    ${CATALOGO.map(p => `<div class="cp-op ${sel === p.id ? 'on' : ''}" onclick="elegirCatalogo('${esc(p.id)}', ${esc(JSON.stringify(p.nombre))})">
+      ${p.foto ? `<img src="${esc(p.foto)}" style="width:44px;height:44px;object-fit:contain;background:#fff;border-radius:6px">` : ''}
+      <div><div class="t">${esc(p.nombre)}</div><div class="d">${esc(p.id)}</div></div></div>`).join('')}
+    <div class="cp-op ${B.catalogo && !sel ? 'on' : ''}" onclick="B.catalogo={producto_id:null,precios:[],competidores:[]};marcar();pintarCatalogo()"><div><div class="t">No es ninguno de estos</div></div></div>
+    ${sel ? `<div class="small mt-1">${B.catalogo.precios ? (B.catalogo.precios.length ? `Venden a: <b>${B.catalogo.precios.slice(0, 6).map(plata).join(' · ')}</b>` : 'Nadie la está vendiendo ahora.') : '<span class="spinner-border spinner-border-sm"></span> Leyendo precios…'}</div>` : ''}`;
+}
+async function elegirCatalogo(id, nombre) {
+  B.catalogo = { producto_id: id, nombre, precios: null, competidores: [] }; marcar(); pintarCatalogo();
+  try { const r = await api('/crear-publicacion/api/catalogo?product_id=' + encodeURIComponent(id)); B.catalogo.precios = r.precios; B.catalogo.competidores = r.competidores; }
+  catch (e) { B.catalogo.precios = []; }
+  pintarCatalogo();
+}
+
+// ── 3. Título (IA) ───────────────────────────────────────────────────────────
+function botonIA() {
+  if (IA_POLL) return `<div class="cp-aviso gris"><span class="spinner-border spinner-border-sm"></span> <span id="ia-txt">Generando con IA… suele tardar 2 a 4 minutos. Podés seguir con otros pasos.</span></div>`;
+  return `<button class="btn btn-primary" onclick="pedirIA()"><i class="bi bi-stars"></i> ${B.ia ? 'Volver a generar' : 'Generar con IA'} (≈ US$ ${COSTO_IA.toFixed(2).replace('.', ',')})</button>`;
+}
+function pedirIA() {
+  confirmar('¿Generar título, ficha y descripción con IA?', `<p>Usa el mismo motor que <b>Optimizar con IA</b>: busca lo que la gente escribe en ML, mira a la competencia y arma 3 títulos, la ficha técnica y la descripción.</p>
+    <p class="mb-0"><b>Costo aproximado: US$ ${COSTO_IA.toFixed(2).replace('.', ',')}</b> (se cobra cada vez que lo corrés). Tarda unos minutos.</p>`, lanzarIA, 'Generar');
+}
+async function lanzarIA() {
+  err('');
+  const comps = (B.catalogo && B.catalogo.competidores) || [];
+  const r = await post('/crear-publicacion/api/ia', { producto: B.producto, precio: +B.precio || 0, competidores: comps.length ? comps : null });
+  IA_POLL = r.trabajo; B.ia_trabajo = r.trabajo; pintar(); seguirIA();
+}
+async function seguirIA() {
+  if (!IA_POLL) return;
+  try {
+    const r = await api('/crear-publicacion/api/ia/' + IA_POLL);
+    if (r.estado === 'corriendo') { const t = $('ia-txt'); if (t) t.textContent = `Generando con IA… ${Math.floor(r.segundos / 60)}:${String(r.segundos % 60).padStart(2, '0')} (suele tardar 2 a 4 minutos)`; setTimeout(seguirIA, 4000); return; }
+    IA_POLL = null; B.ia_trabajo = null;
+    if (r.estado === 'error') { err('La IA no pudo terminar: ' + r.error); pintar(); return; }
+    aplicarIA(r.resultado);
+  } catch (e) { IA_POLL = null; err(e.message); pintar(); }
+}
+async function aplicarIA(res) {
+  B.ia = res; marcar();
+  const ops = opcionesTitulo();
+  const cabe = ops.find(o => o.titulo.length <= TITULO_MAX);
+  if (!B.titulo && cabe) { B.titulo = cabe.titulo; B.titulo_de_ia = true; }
+  if (!B.descripcion.trim() && res.descripcion) B.descripcion = res.descripcion;
+  if (B.categoria && res.ficha && res.ficha.length) {
+    try { await cargarAttrs(); } catch (e) { /* la ficha se carga igual al entrar al paso 4 */ }
+  }
+  pintar();
+}
+function opcionesTitulo() {
+  if (!B.ia) return [];
+  const out = [], vistos = new Set();
+  const add = (t, d) => { t = (t || '').trim(); if (t && !vistos.has(t)) { vistos.add(t); out.push({ titulo: t, estrategia: d }); } };
+  add(B.ia.titulo_recomendado, 'Recomendado' + (B.ia.motivo ? ': ' + B.ia.motivo : ''));
+  (B.ia.titulos || []).forEach(x => add(x.titulo, x.estrategia));
+  return out.slice(0, 5);
+}
+function paso3() {
+  const ops = opcionesTitulo();
+  $('paso').innerHTML = `<h2>3. Título</h2><div class="sub">La IA propone opciones con las palabras que más busca la gente. Elegí una y ajustala si querés (máximo ${TITULO_MAX} caracteres).</div>
+    <div class="mb-3">${botonIA()}</div>
+    ${B.ia && B.ia.alerta_catalogo ? `<div class="cp-aviso amar">${esc(B.ia.alerta_catalogo)}</div>` : ''}
+    ${ops.map((o, i) => `<div class="cp-op ${B.titulo === o.titulo ? 'on' : ''}" onclick="B.titulo=${esc(JSON.stringify(o.titulo))};B.titulo_de_ia=true;marcar();paso3()">
+      <input type="radio" class="form-check-input mt-1" ${B.titulo === o.titulo ? 'checked' : ''}>
+      <div><div class="t">${esc(o.titulo)} <span class="d ${o.titulo.length > TITULO_MAX ? 'text-danger fw-bold' : ''}">(${o.titulo.length}${o.titulo.length > TITULO_MAX ? ': se pasa, recortalo' : ''})</span></div><div class="d">${esc(o.estrategia || '')}</div></div></div>`).join('')}
+    <label class="form-label mt-2">Título final</label>
+    <input class="form-control" value="${esc(B.titulo)}" oninput="B.titulo=this.value;B.titulo_de_ia=opcionesTitulo().some(o=>o.titulo===this.value);marcar();$('t-cont').textContent=this.value.length+' / ${TITULO_MAX}';$('t-cont').classList.toggle('text-danger',this.value.length>${TITULO_MAX})">
+    <div class="cp-cont ${B.titulo.length > TITULO_MAX ? 'text-danger' : ''}" id="t-cont">${B.titulo.length} / ${TITULO_MAX}</div>
+    ${pie()}`;
+}
+
+// ── 4. Ficha técnica ─────────────────────────────────────────────────────────
+async function cargarAttrs() {
+  const r = await post('/crear-publicacion/api/atributos', { category_id: B.categoria.id, ficha: (B.ia && B.ia.ficha) || [] });
+  ATTRS = r.atributos; B.ia_attrs = Object.keys(r.valores_ia);
+  for (const [k, v] of Object.entries(r.valores_ia)) if (!String(B.atributos[k] ?? '').trim()) B.atributos[k] = v;
+  const p = B.producto;
+  if (p.marca && ATTRS.some(a => a.id === 'BRAND') && !B.atributos.BRAND) B.atributos.BRAND = p.marca;
+  if (p.modelo && ATTRS.some(a => a.id === 'MODEL') && !B.atributos.MODEL) B.atributos.MODEL = p.modelo;
+}
+async function paso4() {
+  if (!ATTRS) {
+    $('paso').innerHTML = `<h2>4. Ficha técnica</h2><div class="text-muted small"><span class="spinner-border spinner-border-sm"></span> Leyendo los atributos de la categoría…</div>`;
+    try {
+      await cargarAttrs();
+    } catch (e) { $('paso').innerHTML = `<h2>4. Ficha técnica</h2><div class="cp-aviso rojo">${esc(e.message)}</div>${pie()}`; return; }
+  }
+  pintarFicha();
+}
+let VER_TODOS = false;
+function pintarFicha() {
+  const f = ficha(), ia = new Set(B.ia_attrs || []);
+  const visibles = ATTRS.filter(a => VER_TODOS || a.requerido || a.condicional || a.importante || String(B.atributos[a.id] ?? '').trim());
+  const campo = a => {
+    const v = B.atributos[a.id] ?? '';
+    if (a.valores.length) {
+      const enLista = !v || a.valores.some(o => o.nombre === v);
+      return `<select class="form-select form-select-sm" onchange="B.atributos['${a.id}']=this.value;marcar();refrescarFicha()">
+        <option value="">—</option>${!enLista ? `<option selected>${esc(v)}</option>` : ''}
+        ${a.valores.map(o => `<option ${o.nombre === v ? 'selected' : ''}>${esc(o.nombre)}</option>`).join('')}</select>`;
+    }
+    const ph = a.unidades.length ? 'Ej.: 10 ' + (a.unidad_def || a.unidades[0]) : '';
+    return `<input class="form-control form-control-sm" value="${esc(v)}" placeholder="${esc(ph)}" ${a.max ? `maxlength="${a.max}"` : ''} oninput="B.atributos['${a.id}']=this.value;marcar();refrescarFicha()">`;
+  };
+  $('paso').innerHTML = `<h2>4. Ficha técnica</h2><div class="sub">Primero los obligatorios. Una ficha completa ayuda a aparecer en los filtros de búsqueda.</div>
+    ${!B.ia ? `<div class="mb-2">${botonIA()}</div>` : ''}
+    <div id="ficha-res"></div>
+    ${visibles.map(a => `<div class="cp-attr"><label>${esc(a.nombre)}${a.requerido ? '<span class="tag req">Obligatorio</span>' : a.condicional || a.importante ? '<span class="tag imp">Importante</span>' : ''}${ia.has(a.id) ? '<span class="tag ia">IA</span>' : ''}</label>${campo(a)}</div>`).join('')}
+    <button class="btn btn-link btn-sm px-0 mt-2" onclick="VER_TODOS=!VER_TODOS;pintarFicha()">${VER_TODOS ? 'Ver solo los importantes' : `Ver todos los atributos (${ATTRS.length})`}</button>
+    ${pie()}`;
+  refrescarFicha();
+}
+function refrescarFicha() {
+  const f = ficha(), el = $('ficha-res'); if (!el) return;
+  el.innerHTML = `<div class="d-flex justify-content-between small mb-1"><span><b>${f.pct} %</b> completa · obligatorios ${f.req} de ${f.totReq} · importantes ${f.imp} de ${f.totImp}</span></div>
+    <div class="cp-barra mb-2"><div style="width:${f.pct}%"></div></div>
+    ${f.faltan.length ? `<div class="cp-aviso rojo py-2">Faltan obligatorios: ${esc(f.faltan.join(', '))}</div>` : ''}`;
+}
+
+// ── 5. Fotos ─────────────────────────────────────────────────────────────────
+let SUBIENDO = 0;
+function paso5() {
+  const fotos = B.fotos, pri = fotos[0];
+  const chicas = fotos.filter(f => f.lado && f.lado < LADO_MIN).length;
+  const fondo = !pri ? null : pri.diagnostico && pri.diagnostico.ok !== null ? pri.diagnostico.fondo_blanco : pri.fondo_blanco_local;
+  const chk = (ok, txt) => `<li><i class="bi ${ok === true ? 'bi-check-circle-fill text-success' : ok === false ? 'bi-x-circle-fill text-danger' : 'bi-dash-circle text-muted'}"></i>${txt}</li>`;
+  const probs = pri && pri.diagnostico && pri.diagnostico.problemas || [];
+  $('paso').innerHTML = `<h2>5. Fotos</h2><div class="sub">Se suben directo a Mercado Libre. La primera es la principal (la que se ve en la búsqueda).</div>
+    <ul class="cp-check mb-3">
+      ${chk(fotos.length >= FOTOS_REC ? true : fotos.length ? false : null, `Al menos ${FOTOS_REC} fotos (tenés ${fotos.length})`)}
+      ${chk(fondo, 'Foto principal con fondo blanco' + (pri && pri.diagnostico && pri.diagnostico.ok !== null ? ' <span class="text-muted">(revisada por ML)</span>' : pri ? ' <span class="text-muted">(revisión aproximada)</span>' : ''))}
+      ${chk(fotos.length ? !chicas : null, `Todas de ${LADO_MIN} px o más${chicas ? ` (${chicas} más chica${chicas > 1 ? 's' : ''})` : ''}`)}
+      ${chk(fotos.length ? true : null, 'JPG o PNG, hasta 10 MB')}
+    </ul>
+    ${probs.length ? `<div class="cp-aviso amar"><b>ML marcó la foto principal:</b> ${probs.map(esc).join(' · ')}</div>` : ''}
+    ${B.ia && B.ia.fotos ? `<details class="mb-3"><summary class="small">Fotos que recomienda la IA</summary><div class="small mt-1" style="white-space:pre-wrap">${esc(typeof B.ia.fotos === 'string' ? B.ia.fotos : JSON.stringify(B.ia.fotos, null, 1))}</div></details>` : ''}
+    <div class="cp-fotos mb-2">
+      ${fotos.map((f, i) => `<div class="cp-foto"><img src="${esc(f.mini || f.url)}">${i === 0 ? '<span class="pri">Principal</span>' : ''}
+        ${f.lado ? `<span class="lado" style="${f.lado < LADO_MIN ? 'background:#b91c1c' : ''}">${f.lado}px</span>` : ''}
+        <div class="b"><button title="Mover antes" onclick="moverFoto(${i},-1)" ${i ? '' : 'disabled'}>◀</button>
+        ${i ? `<button title="Hacer principal" onclick="moverFoto(${i},-${i})">★</button>` : '<span></span>'}
+        <button title="Quitar" onclick="quitarFoto(${i})">✕</button>
+        <button title="Mover después" onclick="moverFoto(${i},1)" ${i < fotos.length - 1 ? '' : 'disabled'}>▶</button></div></div>`).join('')}
+      <label class="cp-foto d-flex align-items-center justify-content-center flex-column text-muted" style="cursor:pointer;aspect-ratio:1;background:var(--app-surface-2)">
+        ${SUBIENDO ? `<span class="spinner-border spinner-border-sm"></span><span class="small mt-1">Subiendo ${SUBIENDO}…</span>` : '<i class="bi bi-cloud-arrow-up fs-3"></i><span class="small">Agregar fotos</span>'}
+        <input type="file" accept="image/jpeg,image/png" multiple class="d-none" onchange="subirFotos(this.files)"></label>
+    </div>${pie()}`;
+}
+function medir(file) {
+  // lado más corto + fondo blanco aproximado (bordes casi blancos), antes de subir
+  return new Promise(res => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const w = img.naturalWidth, h = img.naturalHeight, c = document.createElement('canvas'), s = 120;
+      c.width = s; c.height = s; const x = c.getContext('2d'); x.drawImage(img, 0, 0, s, s);
+      const d = x.getImageData(0, 0, s, s).data; let blancos = 0, total = 0;
+      for (let i = 0; i < s; i++) for (const [px, py] of [[i, 0], [i, s - 1], [0, i], [s - 1, i], [i, 2], [2, i], [s - 3, i], [i, s - 3]]) {
+        const k = (py * s + px) * 4; total++; if (d[k] > 240 && d[k + 1] > 240 && d[k + 2] > 240) blancos++;
+      }
+      URL.revokeObjectURL(url); res({ lado: Math.min(w, h), fondo_blanco_local: blancos / total > 0.9 });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); res({}); };
+    img.src = url;
+  });
+}
+async function subirFotos(files) {
+  err(''); const lista = [...files];
+  for (const file of lista) {
+    SUBIENDO++; paso5();
+    try {
+      if (file.size > 10 * 1024 * 1024) throw new Error(`${file.name}: pesa más de 10 MB.`);
+      const m = await medir(file);
+      const fd = new FormData(); fd.append('alias', ALIAS); fd.append('foto', file);
+      const principal = !B.fotos.length;
+      if (principal && B.categoria) { fd.append('principal', '1'); fd.append('category_id', B.categoria.id); fd.append('titulo', B.titulo || ''); }
+      const r = await api('/crear-publicacion/api/foto', { method: 'POST', body: fd });
+      B.fotos.push({ ...r.foto, ...m, nombre: file.name }); marcar();
+    } catch (e) { err(e.message); }
+    SUBIENDO--; paso5();
+  }
+}
+async function moverFoto(i, d) {
+  const f = B.fotos.splice(i, 1)[0]; B.fotos.splice(i + d, 0, f); marcar(); paso5();
+  if ((i === 0 || i + d === 0) && B.categoria) revisarPrincipal();
+}
+function quitarFoto(i) { B.fotos.splice(i, 1); marcar(); paso5(); if (i === 0 && B.fotos.length) revisarPrincipal(); }
+async function revisarPrincipal() {
+  const f = B.fotos[0]; if (!f || f.diagnostico) return;
+  try { f.diagnostico = (await post('/crear-publicacion/api/diagnostico', { picture_id: f.id, category_id: B.categoria.id, titulo: B.titulo })).diagnostico; }
+  catch (e) { /* queda la revisión aproximada */ }
+  if (B.paso === 5) paso5();
+}
+
+// ── 6. Descripción ───────────────────────────────────────────────────────────
+function paso6() {
+  $('paso').innerHTML = `<h2>6. Descripción</h2><div class="sub">Borrador de la IA, editable. Solo texto (ML no acepta HTML ni links). Respondé lo que la gente pregunta antes de comprar.</div>
+    ${!B.ia ? `<div class="mb-2">${botonIA()}</div>` : ''}
+    <textarea class="form-control" rows="16" oninput="B.descripcion=this.value;marcar();$('d-cont').textContent=this.value.trim().length+' caracteres'+(this.value.trim().length<${DESC_MIN}?' (recomendado: ${DESC_MIN} o más)':'')">${esc(B.descripcion)}</textarea>
+    <div class="cp-cont" id="d-cont">${B.descripcion.trim().length} caracteres${B.descripcion.trim().length < DESC_MIN ? ` (recomendado: ${DESC_MIN} o más)` : ''}</div>
+    ${pie()}`;
+}
+
+// ── 7. Precio (motor de la Calculadora) ─────────────────────────────────────
+function paso7() {
+  const pk = B.paquete;
+  $('paso').innerHTML = `<h2>7. Precio</h2><div class="sub">Mismos cargos que la Calculadora: comisión, cuotas, cargo fijo, envío e impuestos reales de ML para esta categoría. Mínimo 35 % de margen.</div>
+    <div class="row g-2 mb-2">
+      <div class="col-sm-4"><label class="form-label">Tipo de publicación</label>
+        <select class="form-select" onchange="B.modalidad=this.value;B.margen=null;marcar();calcular()">
+          ${MODALIDADES.map(([k, n]) => `<option value="${k}" ${B.modalidad === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+      ${[['peso', 'Peso (g)'], ['largo', 'Largo (cm)'], ['ancho', 'Ancho (cm)'], ['alto', 'Alto (cm)']].map(([k, t]) =>
+        `<div class="col-6 col-sm-2"><label class="form-label">${t}</label><input class="form-control" type="number" min="1" value="${esc(pk[k])}" onchange="B.paquete['${k}']=this.value;B.margen=null;marcar();calcular()"></div>`).join('')}
+    </div>
+    <div class="small text-muted mb-2">Peso y medidas del paquete armado: ML los usa para cobrar el envío.</div>
+    <div id="precio-cuerpo"></div>${pie()}`;
+  calcular();
+}
+async function calcular() {
+  const el = $('precio-cuerpo'); if (!el) return;
+  const pk = B.paquete;
+  if (!(+pk.peso > 0 && +pk.largo > 0 && +pk.ancho > 0 && +pk.alto > 0)) { el.innerHTML = '<div class="cp-aviso gris">Cargá peso y medidas del paquete para calcular.</div>'; return; }
+  const key = [B.categoria.id, pk.peso, pk.largo, pk.ancho, pk.alto].join('|');
+  if (!CALC || CALC_KEY !== key) {
+    el.innerHTML = '<div class="text-muted small"><span class="spinner-border spinner-border-sm"></span> Leyendo comisiones y envío de ML…</div>';
+    try {
+      const q = new URLSearchParams({ alias: ALIAS, category_id: B.categoria.id, peso: pk.peso, largo: pk.largo, ancho: pk.ancho, alto: pk.alto });
+      const r = await fetch('/calculadora/api/datos?' + q); const j = await r.json();
+      if (!j.ok) throw new Error(j.error || 'Error ' + r.status);
+      CALC = cargosDe(j); CALC_KEY = key;
+    } catch (e) { el.innerHTML = `<div class="cp-aviso rojo">${esc(e.message)}</div>`; return; }
+  }
+  pintarPrecio();
+}
+// Envío gratis debajo del umbral: el envío lo paga el vendedor y entra en el margen.
+function cargos() { return { ...CALC, bajo: CALC.bajo || !!B.envio_gratis }; }
+function modActual() { return CALC.mods.find(m => m.clave === B.modalidad) || CALC.mods[0]; }
+function sugerido() {
+  const costo = +B.producto.costo, mod = modActual(), env = CALC.envios[0] || [], C = cargos();
+  const minimo = precioPara(MARGEN_MIN, costo, mod, C, env);
+  const precios = (B.catalogo && B.catalogo.precios) || [];
+  const comp = precios.length ? precios[0] : null;
+  if (minimo == null) return { minimo, comp, precio: null, motivo: 'Con estas comisiones ningún precio llega al 35 %.' };
+  if (comp == null) return { minimo, comp, precio: minimo, motivo: 'Sin competencia en el catálogo: el sugerido es el mínimo que deja 35 %. Podés subirlo.' };
+  if (comp - 1 >= minimo) return { minimo, comp, precio: comp - 1, motivo: 'Un peso debajo del más barato del catálogo, y sigue dejando 35 % o más.' };
+  return { minimo, comp, precio: minimo, motivo: 'No conviene competir por precio aquí: el más barato vende debajo de tu mínimo. Ganá por fotos, ficha, envío gratis o Full.' };
+}
+function pintarPrecio() {
+  const el = $('precio-cuerpo'); if (!el || !CALC) return;
+  const costo = +B.producto.costo, mod = modActual(), env = CALC.envios[0] || [], s = sugerido(), C = cargos();
+  if (!B.precio && s.precio) B.precio = s.precio;
+  const P = +B.precio || 0, c = P ? cuenta(P, costo, mod, C, env) : null;
+  const promo = +B.promo || 0, Pp = P * (1 - promo / 100), cp_ = promo && P ? cuenta(Pp, costo, mod, C, env) : null;
+  const maxPromo = s.minimo && P > s.minimo ? Math.floor((1 - s.minimo / P) * 100) : 0;
+  const bajo = c && c.margen < MARGEN_MIN - 1e-9;
+  const foco = document.activeElement && el.contains(document.activeElement) ? document.activeElement.id : '';
+  el.innerHTML = `<div class="cp-kpis">
+      <div class="cp-kpi"><div class="l">Mínimo 35 %</div><div class="v">${plata(s.minimo)}</div><div class="s">debajo de esto no se publica</div></div>
+      <div class="cp-kpi"><div class="l">Competencia</div><div class="v">${s.comp != null ? plata(s.comp) : '—'}</div><div class="s">${s.comp != null ? 'el más barato del catálogo' : 'sin datos del catálogo'}</div></div>
+      <div class="cp-kpi"><div class="l">Sugerido</div><div class="v">${plata(s.precio)}</div><div class="s"><a href="#" onclick="B.precio=${s.precio || 0};B.margen=null;marcar();pintarPrecio();return false">usar este</a></div></div>
+      <div class="cp-kpi"><div class="l">Margen</div><div class="v ${bajo ? 'text-danger' : 'text-success'}">${c ? pct(c.margen) : '—'}</div><div class="s">${c ? 'ganás ' + plata(c.gan) + ' por venta' : ''}</div></div>
+    </div>
+    <div class="cp-aviso ${s.comp != null && s.precio === s.minimo && s.comp < s.minimo ? 'amar' : 'gris'}">${esc(s.motivo)}</div>
+    <div class="row g-3 align-items-start">
+      <div class="col-md-6">
+        <label class="form-label">Precio de venta</label>
+        <div class="input-group"><span class="input-group-text">$</span>
+          <input id="f-precio" class="form-control ${bajo ? 'is-invalid' : ''}" type="number" min="1" value="${esc(B.precio)}" onchange="B.precio=this.value;B.margen=null;marcar();pintarPrecio()"></div>
+        ${bajo ? `<div class="text-danger small mt-1">Queda en ${pct(c.margen)}: el mínimo es 35 % (${plata(s.minimo)}).</div>` : ''}
+        <label class="form-label mt-3">Simular promo (% de descuento)</label>
+        <input id="f-promo" class="form-control" type="number" min="0" max="80" value="${promo || ''}" placeholder="0" onchange="B.promo=this.value;marcar();pintarPrecio()">
+        ${cp_ ? `<div class="small mt-1 ${cp_.margen < MARGEN_MIN ? 'text-danger' : 'text-success'}">Con ${promo} % off: ${plata(Pp)} → margen ${pct(cp_.margen)}${cp_.margen < MARGEN_MIN ? ' (debajo del 35 %)' : ''}</div>` : ''}
+        <div class="small text-muted mt-1">Descuento máximo que aguanta este precio con 35 %: <b>${maxPromo} %</b></div>
+      </div>
+      <div class="col-md-6">${c ? `<table class="cp-tabla">
+        <tr><td>Precio</td><td>${plata(c.P)}</td></tr>
+        <tr><td>Comisión ML (${pct(mod.comision)})</td><td>− ${plata(c.comision)}</td></tr>
+        ${c.cuotas ? `<tr><td>Cuotas (${pct(mod.cuotas)})</td><td>− ${plata(c.cuotas)}</td></tr>` : ''}
+        <tr><td>Cargo fijo</td><td>− ${plata(c.fijo)}</td></tr>
+        <tr><td>Envío</td><td>− ${plata(c.env)}</td></tr>
+        <tr><td>Impuestos (${pct(CALC.imp)})</td><td>− ${plata(c.imp)}</td></tr>
+        <tr><td>Costo</td><td>− ${plata(costo)}</td></tr>
+        <tr style="border-top:1px solid var(--app-border)"><td><b>Ganancia</b></td><td><b>${plata(c.gan)}</b></td></tr></table>` : ''}
+        <div id="verif" class="small mt-2"></div></div>
+    </div>`;
+  if (foco && $(foco)) $(foco).focus();
+  verificar();
+}
+let VERIF_N = 0;
+async function verificar() {
+  // El margen que vale es el que calcula el servidor con los cargos de ML a ESTE precio.
+  const el = $('verif'); if (!el || !(+B.precio > 0)) return;
+  const n = ++VERIF_N;
+  el.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Verificando con ML…';
+  try {
+    const r = await post('/crear-publicacion/api/margen', B);
+    if (n !== VERIF_N) return;
+    const d = r.detalle;
+    B.margen = d ? d.margen : null;
+    el.innerHTML = !d ? '<span class="text-danger">ML no devolvió las comisiones para este precio. Probá de nuevo.</span>'
+      : `<i class="bi ${d.margen >= MARGEN_MIN / 100 - 1e-9 ? 'bi-shield-check text-success' : 'bi-shield-x text-danger'}"></i> Verificado con ML: margen <b>${pct(d.margen * 100)}</b>${d.envio_estimado ? ' (envío estimado)' : ''}.`;
+  } catch (e) { if (n === VERIF_N) { B.margen = null; el.innerHTML = `<span class="text-danger">${esc(e.message)}</span>`; } }
+  pintarPasos();
+}
+
+// ── 8. Envío, stock y garantía ───────────────────────────────────────────────
+function paso8() {
+  const forzado = CALC && +B.precio >= CALC.umbral;
+  if (forzado && !B.envio_gratis) { B.envio_gratis = true; B.margen = null; }
+  $('paso').innerHTML = `<h2>8. Envío, stock y garantía</h2><div class="sub">Se publica con Mercado Envíos.</div>
+    <div class="row g-3">
+      <div class="col-12"><div class="form-check form-switch">
+        <input class="form-check-input" type="checkbox" id="eg" ${B.envio_gratis ? 'checked' : ''} ${forzado ? 'disabled' : ''} onchange="B.envio_gratis=this.checked;B.margen=null;marcar();margenEnvio()">
+        <label class="form-check-label" for="eg">Envío gratis</label></div>
+        <div class="small text-muted">${forzado ? `Obligatorio: el precio supera ${plata(CALC.umbral)}. El costo ya está en el margen.` : 'Debajo del umbral lo paga el comprador. Si lo ofrecés gratis, lo pagás vos y baja el margen.'}</div>
+        <div id="m-envio" class="small mt-1"></div></div>
+      <div class="col-sm-4"><label class="form-label">Stock disponible</label>
+        <input class="form-control" type="number" min="1" value="${esc(B.stock)}" oninput="B.stock=this.value;marcar()"></div>
+      <div class="col-sm-4"><label class="form-label">Garantía</label>
+        <select class="form-select" onchange="B.garantia=this.value;marcar();paso8()">${GARANTIAS.map(g => `<option ${B.garantia === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></div>
+      ${B.garantia !== 'Sin garantía' ? `<div class="col-sm-4"><label class="form-label">Tiempo</label>
+        <select class="form-select" onchange="B.garantia_tiempo=this.value;marcar()">${['30 días', '90 días', '6 meses', '12 meses'].map(t => `<option ${B.garantia_tiempo === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>` : ''}
+    </div>
+    ${B.condicion === 'refurbished' && B.garantia === 'Sin garantía' ? '<div class="cp-aviso rojo">ML exige al menos 90 días de garantía para reacondicionados.</div>' : ''}
+    ${pie()}`;
+}
+
+async function margenEnvio() {
+  const el = $('m-envio'); if (!el) return;
+  el.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Recalculando el margen con ML…';
+  try {
+    const d = (await post('/crear-publicacion/api/margen', B)).detalle;
+    B.margen = d ? d.margen : null;
+    el.innerHTML = !d ? '<span class="text-danger">ML no devolvió las comisiones. Probá de nuevo.</span>'
+      : d.margen >= MARGEN_MIN / 100 - 1e-9 ? `<span class="text-success">Margen con este envío: <b>${pct(d.margen * 100)}</b></span>`
+      : `<span class="text-danger">Con envío gratis el margen baja a <b>${pct(d.margen * 100)}</b>: <a href="#" onclick="ir(7);return false">subí el precio</a> o sacá el envío gratis.</span>`;
+  } catch (e) { el.innerHTML = `<span class="text-danger">${esc(e.message)}</span>`; }
+  pintarPasos();
+}
+
+// ── 9. Revisión ──────────────────────────────────────────────────────────────
+let PUNTAJE = null;
+async function paso9() {
+  $('paso').innerHTML = '<h2>9. Revisión</h2><div class="text-muted small"><span class="spinner-border spinner-border-sm"></span> Revisando…</div>';
+  try {
+    if (!ATTRS && B.categoria) await cargarAttrs();
+    if (B.margen == null && +B.precio > 0) { const r = await post('/crear-publicacion/api/margen', B); B.margen = r.detalle ? r.detalle.margen : null; }
+  } catch (e) { err(e.message); }
+  pintarPasos();
+  const pend = [1, 2, 3, 4, 5, 6, 7, 8].map(n => [n, faltaEn(n)]).filter(x => x[1]);
+  const pri = B.fotos[0];
+  const valores = ATTRS ? ATTRS.filter(a => String(B.atributos[a.id] ?? '').trim()).slice(0, 12) : [];
+  $('paso').innerHTML = `<h2>9. Revisión</h2><div class="sub">Así va a quedar. Revisá el puntaje y lo que falta antes de publicar.</div>
+    <div class="cp-prev mb-3">
+      <div>${pri ? `<img src="${esc(pri.url || pri.mini)}">` : '<div class="cp-aviso gris">Sin fotos</div>'}
+        <div class="d-flex gap-1 mt-1 flex-wrap">${B.fotos.slice(1, 7).map(f => `<img src="${esc(f.mini || f.url)}" style="width:44px;height:44px">`).join('')}</div></div>
+      <div>
+        <div class="small text-muted">${esc(B.categoria ? B.categoria.nombre : '')} · ${COND[B.condicion] || ''}</div>
+        <div style="font-size:1.2rem;font-weight:700">${esc(B.titulo || 'Sin título')}</div>
+        <div style="font-size:1.6rem;font-weight:300">${plata(+B.precio)}</div>
+        <div class="small">${B.envio_gratis ? '<span class="text-success fw-bold">Envío gratis</span> · ' : ''}Stock ${esc(B.stock)} · ${esc(B.garantia)}${B.garantia !== 'Sin garantía' ? ' ' + esc(B.garantia_tiempo) : ''}</div>
+        <div class="small mt-1">Margen ${B.margen != null ? `<b class="${B.margen >= .35 ? 'text-success' : 'text-danger'}">${pct(B.margen * 100)}</b>` : '—'} · ${esc(MODALIDADES.find(m => m[0] === B.modalidad)?.[1] || '')}</div>
+        ${valores.length ? `<table class="cp-tabla mt-2">${valores.map(a => `<tr><td class="text-muted">${esc(a.nombre)}</td><td>${esc(B.atributos[a.id])}</td></tr>`).join('')}</table>` : ''}
+      </div>
+    </div>
+    ${B.descripcion ? `<details class="mb-3"><summary class="small fw-bold">Descripción</summary><div class="small mt-1" style="white-space:pre-wrap">${esc(B.descripcion)}</div></details>` : ''}
+    <div id="puntaje" class="cp-card mb-3" style="background:var(--app-surface-2)"><span class="spinner-border spinner-border-sm"></span> Calculando puntaje…</div>
+    ${pend.length ? `<div class="cp-aviso rojo"><b>Antes de publicar:</b><ul class="mb-0">${pend.map(([n, t]) => `<li><a href="#" onclick="ir(${n});return false">Paso ${n}</a>: ${esc(t)}</li>`).join('')}</ul></div>` : ''}
+    <div id="publicado"></div>
+    ${pie(`<button class="btn btn-success" id="btn-pub" ${pend.length || B.publicada ? 'disabled' : ''} onclick="pedirPublicar()"><i class="bi bi-send"></i> Publicar en ML</button>`)}`;
+  if (B.publicada) pintarPublicado(B.publicada);
+  try {
+    const attrsMin = (ATTRS || []).map(({ id, nombre, requerido, condicional, importante }) => ({ id, nombre, requerido, condicional, importante }));
+    const fotos = B.fotos.map((f, i) => ({ id: f.id, lado: f.lado, fondo_blanco: i === 0 ? (f.diagnostico && f.diagnostico.ok !== null ? f.diagnostico.fondo_blanco : f.fondo_blanco_local) : undefined }));
+    const r = await post('/crear-publicacion/api/puntaje', { ...B, fotos, _atributos: attrsMin });
+    const col = r.puntaje >= 80 ? 'text-success' : r.puntaje >= 60 ? 'text-warning' : 'text-danger';
+    $('puntaje').innerHTML = `<div class="d-flex gap-3 align-items-center flex-wrap"><div><div class="cp-puntaje ${col}">${r.puntaje}</div><div class="small text-muted">de 100</div></div>
+      <div style="flex:1;min-width:220px">${r.faltan.length ? `<b class="small">Para subir el puntaje:</b><ul class="small mb-0">${r.faltan.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : '<b class="text-success">Está todo lo que pide una buena publicación.</b>'}</div></div>`;
+  } catch (e) { $('puntaje').innerHTML = `<span class="text-danger">${esc(e.message)}</span>`; }
+}
+function pedirPublicar() {
+  if (B.publicada) return err('Esta ya se publicó: ' + B.publicada.item_id + '. Empezá una nueva.');
+  confirmar('¿Publicar en Mercado Libre?', `<p class="mb-2"><b>${esc(B.titulo)}</b></p>
+    <ul class="mb-2"><li>Precio: <b>${plata(+B.precio)}</b> · margen ${pct(B.margen * 100)}</li><li>${B.fotos.length} fotos · stock ${esc(B.stock)}</li>
+    <li>Cuenta: <b>${esc(ALIAS)}</b></li></ul>
+    <p class="small text-muted mb-0">Se publica activa. Antes de crearla, el sistema vuelve a verificar con ML que el margen sea de 35 % o más.</p>`, publicar, 'Publicar');
+}
+async function publicar() {
+  err('');
+  try {
+    const r = await post('/crear-publicacion/api/publicar', B);
+    B.publicada = { item_id: r.publicacion.item_id, permalink: r.publicacion.permalink }; CAMBIOS = false;
+    $('btn-pub').disabled = true;
+    pintarPublicado(r.publicacion);
+  } catch (e) { err(e.message); }
+}
+function pintarPublicado(p) {
+  $('publicado').innerHTML = `<div class="cp-aviso verde"><b><i class="bi bi-check-circle-fill"></i> Publicada: ${esc(p.item_id)}</b>
+    ${p.permalink ? ` · <a href="${esc(p.permalink)}" target="_blank" rel="noopener">Ver en Mercado Libre</a>` : ''}
+    ${p.aviso ? `<div class="mt-1">${esc(p.aviso)}</div>` : ''}</div>`;
+}
+
+async function guardar() {
+  err('');
+  try {
+    const r = await post('/crear-publicacion/api/borrador', B);
+    B.id = r.borrador.id; CAMBIOS = false;
+    history.replaceState(null, '', '?borrador=' + B.id);
+    const t = document.createElement('div'); t.className = 'cp-aviso verde'; t.textContent = 'Borrador guardado.';
+    document.querySelector('.cp-pie').before(t); setTimeout(() => t.remove(), 2500);
+  } catch (e) { err(e.message); }
+}
+
+const RENDER = { 1: paso1, 2: paso2, 3: paso3, 4: paso4, 5: paso5, 6: paso6, 7: paso7, 8: paso8, 9: paso9 };
+
+(async () => {
+  if (BORRADOR_ID) {
+    try {
+      const r = await api('/crear-publicacion/api/borrador/' + encodeURIComponent(BORRADOR_ID));
+      B = { ...B, ...r.borrador }; B.margen = null;
+      if (B.ia_trabajo) { IA_POLL = B.ia_trabajo; seguirIA(); }
+    } catch (e) { err(e.message); }
+  }
+  pintar();
+})();
+</script>
+{% endif %}
+{% endblock %}
