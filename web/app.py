@@ -17100,7 +17100,9 @@ def oauth_connect(alias):
         'state':                 alias,
         'code_challenge':        challenge,
         'code_challenge_method': 'S256',
-        'scope':                 'offline_access read write',
+        # Sin 'scope': ML otorga los permisos configurados en la app. Pedir
+        # 'offline_access read write' daba tokens sin los scopes urn:ml:* y,
+        # desde el 03/12/2026, PolicyAgent responde 403 en todo salvo /users/me.
     }
     auth_url = 'https://auth.mercadolibre.com.ar/authorization?' + urllib.parse.urlencode(params)
     return redirect(auth_url)
