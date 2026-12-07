@@ -19,15 +19,6 @@
 .pct-up   { color:var(--color-critical-500); font-weight:600; }
 .pct-down { color:var(--color-success-500); font-weight:600; }
 .pct-zero { color:var(--color-neutral-600); }
-.rango-display { cursor:pointer; }
-.rango-display:hover .rango-edit-icon { opacity:1; }
-.rango-edit-icon { opacity:0; transition:opacity .15s; font-size:.65rem; color:var(--color-neutral-400); margin-left:3px; }
-.rango-form { display:none; gap:4px; align-items:center; }
-.rango-form input {
-  width:80px; font-size:.72rem; padding:2px 5px; border:1px solid var(--color-neutral-300);
-  border-radius:5px; text-align:right;
-}
-.rango-form input:focus { outline:none; border-color:var(--color-info-600); }
 </style>
 
 <div class="page-header">
@@ -36,10 +27,6 @@
     <div class="sub">{{ alias }} — publicaciones que compiten en catálogo ML</div>
   </div>
   <div class="d-flex gap-2 align-items-center">
-    <button class="btn btn-sm btn-success" id="btn-repricing" onclick="aplicarRepricing()">
-      <i class="bi bi-arrow-repeat me-1"></i>Aplicar repricing
-      {% if resumen.configurados %}<span class="badge bg-white text-success ms-1">{{ resumen.configurados }}</span>{% endif %}
-    </button>
     <a href="/stock/{{ alias }}" class="btn btn-sm btn-outline-secondary">
       <i class="bi bi-box-seam me-1"></i>Stock y rentabilidad
     </a>
@@ -103,14 +90,11 @@
       </div>
     </div>
   </div>
-  <a href="/repricing/wizard?alias={{ alias | urlencode }}" class="btn btn-danger flex-shrink-0">
-    <i class="bi bi-magic me-1"></i>Recuperar Buy Box
-  </a>
 </div>
 {% endif %}
 
 <!-- KPIs -->
-<div class="row row-cols-2 row-cols-md-5 g-3 mb-4">
+<div class="row row-cols-2 row-cols-md-4 g-3 mb-4">
   <div><div class="card text-center p-3 h-100" style="border-top:3px solid #6366f1">
     <div style="font-size:2rem;font-weight:800;color:#6366f1">{{ resumen.total }}</div>
     <div style="font-size:.75rem;color:var(--color-neutral-600);font-weight:600">EN CATÁLOGO</div>
@@ -130,15 +114,6 @@
     <div style="font-size:2rem;font-weight:800;color:var(--color-neutral-600)">{{ resumen.sin_datos or 0 }}</div>
     <div style="font-size:.75rem;color:var(--color-neutral-600);font-weight:600">SIN DATOS</div>
     <div style="font-size:.68rem;color:var(--color-neutral-400)">sin info de Buy Box</div>
-  </div></div>
-  <div><div class="card text-center p-3 h-100" style="border-top:3px solid var(--color-warning-400);cursor:help"
-       title="Cuántas publicaciones tienen rango de precio configurado para repricing automático.">
-    <div style="font-size:2rem;font-weight:800;color:var(--color-warning-500)">
-      {{ resumen.configurados }}
-      <i class="bi bi-info-circle" style="font-size:.75rem;color:var(--color-neutral-400);vertical-align:super;margin-left:2px"></i>
-    </div>
-    <div style="font-size:.75rem;color:var(--color-neutral-600);font-weight:600">CON RANGO</div>
-    <div style="font-size:.68rem;color:var(--color-neutral-400)">repricing automático</div>
   </div></div>
 </div>
 
@@ -170,9 +145,6 @@
           <th class="text-center" style="padding:.75rem .75rem">Estado</th>
           <th class="text-end" style="padding:.75rem .75rem;white-space:nowrap">Stock ganador</th>
           <th class="text-end" style="padding:.75rem .75rem;white-space:nowrap">Precio ideal</th>
-          <th style="padding:.75rem .75rem;white-space:nowrap">
-            Rango <span style="font-weight:400;color:var(--color-neutral-400);font-size:.68rem;margin-left:3px">min — max</span>
-          </th>
           <th class="text-center" style="padding:.75rem .75rem">Compets.</th>
           <th style="padding:.75rem .75rem"></th>
         </tr>
@@ -186,9 +158,7 @@
           data-precio="{{ it.precio }}"
           data-buy-box="{{ it.buy_box_price or '' }}"
           data-segundo="{{ it.segundo_precio or '' }}"
-          data-we-win="{{ 'true' if it.we_win == true else ('false' if it.we_win == false else '') }}"
-          data-min="{{ it.precio_min or '' }}"
-          data-max="{{ it.precio_max or '' }}">
+          data-we-win="{{ 'true' if it.we_win == true else ('false' if it.we_win == false else '') }}">
         <td style="padding:.75rem 1rem;max-width:260px">
           <div style="font-weight:600;color:var(--color-neutral-800);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ it.titulo }}</div>
           <div style="font-size:.7rem;color:var(--color-neutral-400)">{{ it.id }}{% if it.status == 'paused' %} · <span class="text-warning">pausada</span>{% endif %}</div>
@@ -288,34 +258,6 @@
           {% else %}
             <span class="text-muted">—</span>
           {% endif %}
-        </td>
-
-        <!-- ── Rango repricing ── -->
-        <td style="padding:.75rem .75rem;min-width:160px">
-          <div class="rango-display d-flex align-items-center gap-1" title="Click para editar rango">
-            {% if it.precio_min is not none and it.precio_max is not none %}
-              <span style="font-size:.75rem;color:var(--color-neutral-700);cursor:pointer" onclick="abrirRango(this.closest('td'))">
-                ${{ '{:,.0f}'.format(it.precio_min) }} — ${{ '{:,.0f}'.format(it.precio_max) }}
-              </span>
-              <i class="bi bi-pencil rango-edit-icon" style="cursor:pointer" onclick="abrirRango(this.closest('td'))"></i>
-              <i class="bi bi-x-circle" style="font-size:.65rem;color:var(--color-critical-400);cursor:pointer;opacity:.6" onclick="eliminarRango(this)" title="Eliminar rango"></i>
-            {% else %}
-              <span style="font-size:.72rem;color:var(--color-neutral-400);font-style:italic;cursor:pointer" onclick="abrirRango(this.closest('td'))">
-                <i class="bi bi-plus-circle me-1"></i>Configurar rango
-              </span>
-            {% endif %}
-          </div>
-          <div class="rango-form d-flex" style="display:none!important">
-            <input type="number" class="rango-min" placeholder="Mín"
-                   value="{{ it.precio_min | int if it.precio_min is not none else '' }}" min="1" step="1">
-            <span style="font-size:.75rem;color:var(--color-neutral-400);padding:0 2px">—</span>
-            <input type="number" class="rango-max" placeholder="Máx"
-                   value="{{ it.precio_max | int if it.precio_max is not none else '' }}" min="1" step="1">
-            <button class="btn btn-xs btn-primary ms-1" style="font-size:.65rem;padding:1px 6px"
-                    onclick="guardarRango(this)">OK</button>
-            <button class="btn btn-xs btn-outline-secondary ms-1" style="font-size:.65rem;padding:1px 6px"
-                    onclick="cancelarRango(this)">✕</button>
-          </div>
         </td>
 
         <td class="text-center" style="padding:.75rem .75rem;color:var(--color-neutral-600)">
@@ -591,51 +533,12 @@ function aplicarPrecio(btn, alias, itemId, precio) {
   });
 }
 
-// ── Rango de repricing (inline edit) ─────────────────────────────────────────
-function abrirRango(cell) {
-  const display = cell.querySelector('.rango-display');
-  const form    = cell.querySelector('.rango-form');
-  display.style.display = 'none';
-  form.style.display    = 'flex';
-  form.style.removeProperty('display');
-  form.style.display = 'flex';
-  cell.querySelector('.rango-min').focus();
-}
-
-function eliminarRango(btn) {
-  if (!confirm('¿Eliminar el rango configurado para esta publicación?')) return;
-  const row = btn.closest('tr');
-  fetch(`/api/salud-config/${encodeURIComponent(ALIAS)}`, {
-    method:  'POST',
-    headers: {'Content-Type': 'application/json'},
-    body:    JSON.stringify({item_id: row.dataset.id, delete: true}),
-  })
-  .then(r => r.json())
-  .then(d => {
-    if (d.ok) {
-      row.dataset.min = '';
-      row.dataset.max = '';
-      const cell    = btn.closest('td');
-      const display = cell.querySelector('.rango-display');
-      display.innerHTML = `<span style="font-size:.72rem;color:var(--color-neutral-400);font-style:italic;cursor:pointer" onclick="abrirRango(this.closest('td'))"><i class="bi bi-plus-circle me-1"></i>Configurar rango</span>`;
-    } else {
-      alert('Error: ' + (d.error || 'no se pudo eliminar'));
-    }
-  });
-}
-
 function togglePrecioManual(icon) {
   const td   = icon.closest('td');
   const form = td.querySelector('.precio-manual-form');
   icon.style.display  = 'none';
   form.style.display  = '';
   td.querySelector('.precio-manual-input').select();
-}
-
-function cancelarRango(btn) {
-  const cell = btn.closest('td');
-  cell.querySelector('.rango-display').style.display = '';
-  cell.querySelector('.rango-form').style.display = 'none';
 }
 
 function aplicarPrecioManual(btn, alias, itemId) {
@@ -674,148 +577,5 @@ function aplicarPrecioManual(btn, alias, itemId) {
   });
 }
 
-function guardarRango(btn) {
-  const cell   = btn.closest('td');
-  const row    = cell.closest('tr');
-  const minVal = parseFloat(cell.querySelector('.rango-min').value);
-  const maxVal = parseFloat(cell.querySelector('.rango-max').value);
-
-  if (!minVal || !maxVal || minVal <= 0 || maxVal <= 0 || minVal >= maxVal) {
-    alert('El mínimo debe ser menor que el máximo y ambos mayores a 0.');
-    return;
-  }
-
-  btn.disabled    = true;
-  btn.textContent = '…';
-
-  fetch(`/api/salud-config/${encodeURIComponent(ALIAS)}`, {
-    method:  'POST',
-    headers: {'Content-Type': 'application/json'},
-    body:    JSON.stringify({
-      item_id:   row.dataset.id,
-      titulo:    row.dataset.titulo,
-      precio_min: minVal,
-      precio_max: maxVal,
-    }),
-  })
-  .then(r => r.json())
-  .then(d => {
-    if (d.ok) {
-      // Actualizar display y data attributes
-      row.dataset.min = minVal;
-      row.dataset.max = maxVal;
-      const display = cell.querySelector('.rango-display');
-      display.innerHTML = `<span style="font-size:.75rem;color:var(--color-neutral-700)">$${Math.round(minVal).toLocaleString('es-AR')} — $${Math.round(maxVal).toLocaleString('es-AR')}</span><i class="bi bi-pencil rango-edit-icon"></i>`;
-      display.style.display = '';
-      cell.querySelector('.rango-form').style.display = 'none';
-    } else {
-      alert('Error: ' + (d.error || 'no se pudo guardar'));
-      btn.disabled    = false;
-      btn.textContent = 'OK';
-    }
-  })
-  .catch(() => {
-    alert('Error de conexión.');
-    btn.disabled    = false;
-    btn.textContent = 'OK';
-  });
-}
-
-// ── Repricing automático en bloque ───────────────────────────────────────────
-function calcularPrecioRepricing(precio, buyBox, segundo, weWin, minP, maxP) {
-  // Misma lógica que Python: beat competitor -1%, raise si ganando
-  let nuevo = precio;
-  if (weWin === 'true') {
-    // Ganando: subir hacia 2do competidor si hay margen
-    if (segundo && segundo - 1 > precio) {
-      nuevo = Math.min(segundo - 1, maxP);
-    }
-  } else if (weWin === 'false') {
-    // Perdiendo: bajar al buy box -1%
-    if (buyBox && buyBox > 0) {
-      const target = Math.round(buyBox * 0.99);
-      nuevo = Math.max(target, minP);
-    }
-  } else {
-    // Sin datos: subir 2% si podemos
-    nuevo = Math.min(Math.round(precio * 1.02), maxP);
-  }
-  // Respetar rango
-  nuevo = Math.max(minP, Math.min(maxP, nuevo));
-  return Math.round(nuevo);
-}
-
-function aplicarRepricing() {
-  const btn = document.getElementById('btn-repricing');
-  const rows = [...document.querySelectorAll('#cat-tbody .cat-row')].filter(r => r.dataset.min && r.dataset.max);
-
-  if (!rows.length) {
-    alert('No hay publicaciones con rango configurado. Hacé click en "Configurar rango" en cada fila.');
-    return;
-  }
-
-  const cambios = [];
-  const resumen = [];
-
-  rows.forEach(row => {
-    const precio   = parseFloat(row.dataset.precio);
-    const buyBox   = parseFloat(row.dataset.buyBox)   || null;
-    const segundo  = parseFloat(row.dataset.segundo)  || null;
-    const weWin    = row.dataset.weWin;
-    const minP     = parseFloat(row.dataset.min);
-    const maxP     = parseFloat(row.dataset.max);
-    const titulo   = row.dataset.titulo || row.dataset.id;
-
-    const nuevo = calcularPrecioRepricing(precio, buyBox, segundo, weWin, minP, maxP);
-    if (Math.abs(nuevo - precio) > 0.5) {
-      cambios.push({item_id: row.dataset.id, precio_nuevo: nuevo});
-      const dir = nuevo > precio ? '↑' : '↓';
-      resumen.push(`${dir} ${titulo.substring(0,45)}…: $${Math.round(precio).toLocaleString('es-AR')} → $${nuevo.toLocaleString('es-AR')}`);
-    }
-  });
-
-  if (!cambios.length) {
-    alert(`Se analizaron ${rows.length} publicaciones con rango. Ninguna requiere ajuste en este momento.`);
-    return;
-  }
-
-  const msg = `Se van a actualizar ${cambios.length} precio${cambios.length > 1 ? 's' : ''}:\n\n` + resumen.join('\n') + '\n\n¿Aplicar?';
-  if (!confirm(msg)) return;
-
-  btn.disabled    = true;
-  btn.innerHTML   = '<span class="spinner-border spinner-border-sm me-1"></span>Aplicando…';
-
-  fetch(`/api/salud-repricing/${encodeURIComponent(ALIAS)}`, {
-    method:  'POST',
-    headers: {'Content-Type': 'application/json'},
-    body:    JSON.stringify({cambios}),
-  })
-  .then(r => r.json())
-  .then(d => {
-    btn.disabled  = false;
-    btn.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i>Aplicar repricing';
-    if (d.ok) {
-      let msg = `✓ ${d.aplicados} precio${d.aplicados !== 1 ? 's' : ''} actualizado${d.aplicados !== 1 ? 's' : ''}.`;
-      if (d.errores && d.errores.length) msg += `\n⚠ ${d.errores.length} error(es).`;
-      alert(msg);
-      // Actualizar precios en la tabla
-      cambios.forEach(c => {
-        const row = document.querySelector(`tr[data-id="${c.item_id}"]`);
-        if (row) {
-          row.dataset.precio = c.precio_nuevo;
-          const cell = row.querySelector('td:nth-child(2)');
-          if (cell) cell.innerHTML = `<strong>$${c.precio_nuevo.toLocaleString('es-AR')}</strong>`;
-        }
-      });
-    } else {
-      alert('Error: ' + (d.error || 'desconocido'));
-    }
-  })
-  .catch(() => {
-    btn.disabled  = false;
-    btn.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i>Aplicar repricing';
-    alert('Error de conexión.');
-  });
-}
 </script>
 {% endblock %}

@@ -64,7 +64,7 @@
   </div>
   <div class="fp-acciones">
     <a class="btn btn-sm btn-primary" href="/optimizaciones/{{ alias | urlencode }}?item={{ item_id }}"><i class="bi bi-stars me-1"></i>Optimizar con IA</a>
-    <a class="btn btn-sm btn-outline-secondary" href="/pricing/existente?alias={{ alias | urlencode }}&item={{ item_id }}"><i class="bi bi-calculator me-1"></i>Calculadora</a>
+    <a class="btn btn-sm btn-outline-secondary" href="/calculadora/"><i class="bi bi-calculator me-1"></i>Calculadora</a>
   </div>
 </div>
 
@@ -101,7 +101,6 @@
       {% if not costo.costo %}{% set _ = avisos.append(('warn', 'Sin costo cargado: el margen no se puede calcular')) %}{% endif %}
       {% if kw_item and kw_item.errores_escritura %}{% set _ = avisos.append(('bad', 'Error de escritura en el título (ver Búsqueda)')) %}{% endif %}
       {% if kw_item and kw_item.cobertura_pct is not none and kw_item.cobertura_pct < 50 %}{% set _ = avisos.append(('warn', 'El título cubre solo el ' ~ kw_item.cobertura_pct ~ '% de las búsquedas reales')) %}{% endif %}
-      {% if regla %}{% set _ = avisos.append(('info', 'Tiene repricing automático (' ~ pesos(regla.precio_min) ~ ' a ' ~ pesos(regla.precio_max) ~ ')')) %}{% endif %}
       {% for c, t in avisos %}<div class="fp-fila"><span>{{ t }}</span><b><span class="fp-pill {{ c }}">{{ {'bad':'urgente','warn':'revisar','info':'info'}[c] }}</span></b></div>{% else %}<div class="fp-vacio">Nada para marcar en los datos guardados.</div>{% endfor %}
     </div>
   </div>
@@ -159,16 +158,8 @@
       <div class="fp-fila"><span>Te queda por venta</span><b>{{ pesos(it.ganancia) if it.ganancia is not none else '—' }}</b></div>
       <div class="fp-fila"><span>Margen</span><b>{{ '%.1f%%' | format(margen * 100) if margen is not none else '—' }}</b></div>
       <div class="mt-2 d-flex gap-2 flex-wrap">
-        <a class="btn btn-sm btn-primary" href="/pricing/existente?alias={{ alias | urlencode }}&item={{ item_id }}">Abrir la calculadora</a>
-        <a class="btn btn-sm btn-outline-secondary" href="/inicio/{{ alias | urlencode }}">Oportunidades de precio</a>
+        <a class="btn btn-sm btn-primary" href="/calculadora/">Abrir la calculadora</a>
       </div>
-    </div>
-    <div class="fp-card"><h3>Repricing automático</h3>
-      {% if regla %}
-        <div class="fp-fila"><span>Rango permitido</span><b>{{ pesos(regla.precio_min) }} – {{ pesos(regla.precio_max) }}</b></div>
-        <div class="fp-fila"><span>Estado</span><b>{{ 'activo' if regla.get('activo', True) else 'pausado' }}</b></div>
-        <div class="mt-2 small fp-cargando" id="p-hist">Buscando cambios de precio…</div>
-      {% else %}<div class="fp-vacio">Sin repricing. <a href="/repricing/wizard?alias={{ alias | urlencode }}">Configurar</a></div>{% endif %}
     </div>
   </div>
   <div class="fp-card"><h3>Promociones de esta publicación</h3><div id="p-promos" class="fp-cargando">Consultando…</div>
@@ -347,11 +338,6 @@ const CARGAR = {
   },
   async precio() {
     pintarPromos($('p-promos'), await promos());
-    if ($('p-hist')) get(`/api/repricing-historial/${A}/${ITEM}`).then(j => {
-      const h = (j.ok && j.historial) || [];
-      $('p-hist').innerHTML = h.length ? h.slice(0, 8).map(x => `<div class="fp-fila"><span>${esc((x.timestamp || '').slice(0, 16))}</span><b>${money(x.precio_antes)} → ${money(x.precio_despues)}</b></div>`).join('')
-        : '<span class="text-muted">El repricing no cambió el precio todavía.</span>';
-    });
   },
   ia() {
     if (!$('ia-veredicto')) return;

@@ -15,7 +15,7 @@ Capacidades:
 Diseñado para usarse desde web/app.py:
   jm = JobManager(scheduler, data_dir=DATA_DIR, config_dir=CONFIG_DIR)
   jm.register_job('daily_update', _scheduler_run_all, CronTrigger(hour=7))
-  jm.register_job('repricing_hourly', _job_repricing, CronTrigger(hour='8-22'))
+  jm.register_job('questions_15min', _job_questions, CronTrigger(minute='*/15'))
   ...
 """
 

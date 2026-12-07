@@ -223,17 +223,6 @@ class TestPalancaCuotas(unittest.TestCase):
 class TestUnaSolaFuente(unittest.TestCase):
     """Las cuatro logicas de precio tienen que dar lo mismo, porque son una."""
 
-    def test_repricing_usa_el_piso_del_motor(self):
-        from modules.repricing import _calculate_new_price
-        costo, fee = 8000.0, 0.3259
-        piso = pm.precio_piso(costo, fee)
-        # Un competidor baratisimo no puede arrastrar el precio debajo del piso
-        nuevo, _ = _calculate_new_price(
-            current_price=29000, competitor_price=9000,
-            min_price=1000, max_price=50000, costo=costo, fee_rate=fee)
-        self.assertGreaterEqual(nuevo, round(piso, 2) - 1)
-        self.assertGreater(pm.margen_pct(nuevo, costo, fee), 0)
-
     def test_las_constantes_estan_en_un_solo_lugar(self):
         self.assertEqual(pm.UMBRAL_ENVIO_GRATIS_ARS, 33_000)
         self.assertGreater(pm.MARGEN_MINIMO_ACEPTABLE, 0)

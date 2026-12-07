@@ -1,5 +1,5 @@
 """Promociones: cuerpo de cada POST según el tipo, fechas de campañas propias,
-paginación, margen y pausa del repricing.
+paginación y margen.
 
 Los bodies salen de la documentación oficial de /seller-promotions
 (revisada el 2026-10-07): cada tipo pide campos distintos y ML responde 400
@@ -16,7 +16,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.ml_client import MLApiError  # noqa: E402
 from modules import promociones as pm  # noqa: E402
-from modules import repricing  # noqa: E402
 from modules import precio_motor as _motor  # noqa: E402
 
 # Acá se prueba el precio de la promo; los impuestos por venta se prueban en
@@ -163,27 +162,6 @@ def test_sin_costo_no_inventa_margen():
 def test_error_legible_saca_el_mensaje_de_ml():
     e = MLApiError('POST /x failed: {"message":"Errors","cause":[{"error_message":"The discounted price is not credible."}]}', 400)
     assert pm.error_legible(e) == 'The discounted price is not credible.'
-
-
-# ── repricing ────────────────────────────────────────────────────────────────
-
-def test_repricing_se_frena_si_el_item_esta_en_promo():
-    c = FakeClient({'/seller-promotions/items/MLA1': [
-        {'type': 'PRICE_DISCOUNT', 'status': 'candidate'},
-        {'type': 'DEAL', 'status': 'started', 'name': 'Hot Sale'}]})
-    assert repricing._promo_que_lo_bloquea(c, 'MLA1') == 'Hot Sale'
-
-
-def test_repricing_sigue_si_solo_es_candidato():
-    c = FakeClient({'/seller-promotions/items/MLA1': [{'type': 'DEAL', 'status': 'candidate'}]})
-    assert repricing._promo_que_lo_bloquea(c, 'MLA1') == ''
-
-
-def test_repricing_no_se_frena_si_falla_la_consulta():
-    class Roto(FakeClient):
-        def _get(self, path, params=None):
-            raise MLApiError('forbidden', 403)
-    assert repricing._promo_que_lo_bloquea(Roto(), 'MLA1') == ''
 
 
 # ── plantillas ───────────────────────────────────────────────────────────────

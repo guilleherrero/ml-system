@@ -191,25 +191,6 @@ def cmd_reputacion():
         run_reputacion(client, acc.alias)
 
 
-def cmd_repricing_setup():
-    from modules.repricing import setup
-    alias_arg = sys.argv[2] if len(sys.argv) > 2 else None
-    accounts = _resolve_accounts(alias_arg)
-    for acc in accounts:
-        client = manager.get_client(acc.alias)
-        setup(client, acc.alias)
-
-
-def cmd_repricing():
-    from modules.repricing import run
-    alias_arg = sys.argv[2] if len(sys.argv) > 2 else None
-    dry_run = "--apply" not in sys.argv
-    accounts = _resolve_accounts(alias_arg)
-    for acc in accounts:
-        client = manager.get_client(acc.alias)
-        run(client, acc.alias, dry_run=dry_run)
-
-
 def cmd_dashboard():
     from modules.dashboard import run
     run(manager)
@@ -543,8 +524,6 @@ COMMANDS = {
     "competencia":      cmd_competencia,
     "lanzar":           cmd_lanzar,
     "optimizar":        cmd_optimizar,
-    "repricing-setup":  cmd_repricing_setup,
-    "repricing":        cmd_repricing,
     "preguntas":        cmd_preguntas,
     "reputacion":       cmd_reputacion,
     "multicuenta":        cmd_multicuenta,
@@ -587,10 +566,6 @@ HELP = """
   [cyan]preguntas[/cyan]                Módulo 6 — Responder preguntas con IA (revisa antes de enviar)
   [cyan]preguntas --auto[/cyan]         Módulo 6 — Responder automáticamente sin confirmar
   [cyan]reputacion[/cyan]               Módulo 6 — Ver métricas de reputación y alertas
-  [cyan]repricing-setup[/cyan]          Módulo 5 — Configurar precios mín/máx por categoría
-  [cyan]repricing-setup "Cuenta 1"[/cyan] Módulo 5 — Configurar una cuenta específica
-  [cyan]repricing[/cyan]                Módulo 5 — Simular repricing (sin aplicar cambios)
-  [cyan]repricing --apply[/cyan]        Módulo 5 — Aplicar cambios de precios en ML
   [cyan]stock-rentabilidad[/cyan]       Módulo 7 — Stock, velocidad de ventas y margen por producto
   [cyan]stock-rentabilidad --todos[/cyan] Módulo 7 — Mostrar todas las publicaciones (no solo alertas)
   [cyan]costos[/cyan]                   Módulo 7 — Cargar costos por producto para calcular margen real

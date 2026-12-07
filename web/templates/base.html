@@ -199,12 +199,8 @@
   ]),
   ('Precios y promos', 'bi-tags', [
      ('Calculadora', '/calculadora/', 'bi-sliders', p.startswith('/calculadora'), ''),
-     ('Oportunidades de precio', '/inicio/' ~ ca, 'bi-graph-up-arrow', p.startswith('/inicio/'), ''),
-     ('Promociones', '/promociones/' ~ ca, 'bi-percent', p.startswith('/promociones/'), ''),
      ('Políticas de precio', '/pricing-strategy/' ~ ca, 'bi-graph-up', p.startswith('/pricing-strategy/'), ''),
-     ('Repricing', '/repricing/' ~ ca, 'bi-arrow-repeat', p.startswith('/repricing/') and not p.startswith('/repricing/wizard'), ''),
-     ('Configurar repricing', '/repricing/wizard?alias=' ~ ca, 'bi-magic', p == '/repricing/wizard', ''),
-     ('Calculadora de precios', '/pricing/existente', 'bi-calculator', p == '/pricing/existente', ''),
+     ('Promociones', '/promociones/' ~ ca, 'bi-percent', p.startswith('/promociones/'), ''),
   ]),
   ('Clientes', 'bi-chat-square-heart', [
      ('Reputación y reclamos', '/reputacion/' ~ ca, 'bi-shield-check', p.startswith('/reputacion/') or p.startswith('/preguntas/'), 'badge-preguntas'),
