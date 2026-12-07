@@ -5,6 +5,9 @@ Persistent storage layer.
 """
 import json
 import os
+import threading
+import zlib
+from contextlib import contextmanager
 
 _db_url = os.environ.get('DATABASE_URL', '').strip()
 _conn   = None
@@ -95,3 +98,34 @@ def db_save(path: str, data):
             """, (_key(path), payload))
     except Exception as e:
         raise RuntimeError(f'db_save failed for {path}: {e}') from e
+
+
+_locks: dict = {}
+_locks_guard = threading.Lock()
+
+
+@contextmanager
+def db_lock(name: str):
+    """Candado entre hilos Y entre procesos (Render corre varios): en Postgres
+    un advisory lock en una conexión propia; en la Mac alcanza el de hilos."""
+    with _locks_guard:
+        local = _locks.setdefault(name, threading.Lock())
+    with local:
+        if not use_db():
+            yield
+            return
+        import psycopg2
+        url = _db_url + ('' if 'sslmode' in _db_url else ('&' if '?' in _db_url else '?') + 'sslmode=require')
+        conn = psycopg2.connect(url)
+        conn.autocommit = True
+        key = zlib.crc32(name.encode())
+        try:
+            with conn.cursor() as cur:
+                cur.execute('SELECT pg_advisory_lock(%s)', (key,))
+            yield
+        finally:
+            try:
+                with conn.cursor() as cur:
+                    cur.execute('SELECT pg_advisory_unlock(%s)', (key,))
+            finally:
+                conn.close()

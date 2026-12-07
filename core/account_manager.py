@@ -30,9 +30,26 @@ class AccountManager:
     def _save(self):
         db_save(self.config_path, {"accounts": [a.to_dict() for a in self._accounts]})
 
+    def _stored(self, alias: str) -> Optional[MLAccount]:
+        """La cuenta tal como está guardada ahora (no la copia en memoria)."""
+        data = db_load(self.config_path) or {}
+        return next((MLAccount.from_dict(a) for a in data.get("accounts", [])
+                     if a.get("alias") == alias), None)
+
     def _on_token_refresh(self, account: MLAccount):
-        """Called by MLClient after a token refresh — persists new tokens."""
-        self._save()
+        """Called by MLClient after a token refresh — persists new tokens.
+        Guarda solo ESTA cuenta sobre lo que hay guardado: guardar la lista
+        entera en memoria pisaba los tokens que otros procesos ya renovaron."""
+        data = db_load(self.config_path) or {"accounts": []}
+        cuentas = data.get("accounts", [])
+        for i, a in enumerate(cuentas):
+            if a.get("alias") == account.alias:
+                cuentas[i] = {**a, **{k: getattr(account, k) for k in
+                              ("access_token", "refresh_token", "token_expires_at", "user_id")}}
+                break
+        else:
+            cuentas.append(account.to_dict())
+        db_save(self.config_path, {**data, "accounts": cuentas})
 
     # ── CRUD ──────────────────────────────────────────────────────────────────
 
@@ -125,7 +142,8 @@ class AccountManager:
         account = self.get_account(alias)
         if not account:
             raise ValueError(f"Account '{alias}' not found.")
-        return MLClient(account, on_token_refresh=self._on_token_refresh)
+        return MLClient(account, on_token_refresh=self._on_token_refresh,
+                        reload_account=lambda: self._stored(alias))
 
     def get_all_clients(self) -> dict[str, MLClient]:
         return {a.alias: self.get_client(a.alias) for a in self._accounts if a.active}

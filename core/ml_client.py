@@ -17,14 +17,37 @@ class MLApiError(Exception):
 class MLClient:
     """API client for a single MercadoLibre account."""
 
-    def __init__(self, account: MLAccount, on_token_refresh=None):
+    def __init__(self, account: MLAccount, on_token_refresh=None, reload_account=None):
         self.account = account
         self.on_token_refresh = on_token_refresh  # callback to persist updated tokens
+        # callback que relee la cuenta guardada: otro proceso puede haber renovado ya
+        self.reload_account = reload_account
         self.session = requests.Session()
 
-    def _ensure_token(self):
-        if not self.account.is_token_valid():
-            self._refresh_token()
+    def _adopt_stored(self):
+        """Copia el token guardado si es distinto del que tenemos en memoria."""
+        fresh = self.reload_account() if self.reload_account else None
+        if fresh and fresh.access_token and fresh.access_token != self.account.access_token:
+            for k in ('access_token', 'refresh_token', 'token_expires_at', 'user_id'):
+                setattr(self.account, k, getattr(fresh, k))
+            return True
+        return False
+
+    def _ensure_token(self, force: bool = False):
+        """Renueva UNA sola vez aunque haya varios procesos/hilos a la vez.
+        Bug 03/12/2026: cada proceso renovaba por su cuenta con su copia vieja
+        del refresh_token (de un solo uso) → ML lo tomó como reuso y dejó la
+        autorización INACTIVA (403 PolicyAgent en todo)."""
+        if not force and self.account.is_token_valid():
+            return
+        from .db_storage import db_lock
+        usado = self.account.access_token
+        with db_lock(f'ml_token:{self.account.alias}'):
+            self._adopt_stored()
+            if force and self.account.access_token != usado:
+                return          # otro proceso ya lo renovó mientras esperábamos
+            if force or not self.account.is_token_valid():
+                self._refresh_token()
 
     def _refresh_token(self):
         resp = requests.post(ML_AUTH_URL, data={
@@ -59,7 +82,7 @@ class MLClient:
         )
         if resp.status_code == 401:
             # Token might have just expired, try one refresh
-            self._refresh_token()
+            self._ensure_token(force=True)
             resp = self.session.get(
                 f"{ML_API_BASE}{path}",
                 headers={"Authorization": f"Bearer {self.account.access_token}"},
