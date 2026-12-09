@@ -1,0 +1,401 @@
+{% extends "base.html" %}
+{% set tema_listo = true %}
+{% block title %} — Logística Full{% endblock %}
+
+{% block content %}
+<style>
+.lf-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.6rem;margin-bottom:.7rem}
+.lf-kpi{background:var(--app-surface);border:1px solid var(--app-border);border-radius:var(--radius-card);padding:.75rem .9rem}
+.lf-kpi .l{font-size:.72rem;color:var(--app-muted);text-transform:uppercase;letter-spacing:.03em;font-weight:700}
+.lf-kpi .n{font-size:1.45rem;font-weight:800;line-height:1.15}
+.lf-kpi .s{font-size:.76rem;color:var(--app-muted)}
+.lf-kpi.btn-kpi{cursor:pointer;text-align:left}
+.lf-kpi.btn-kpi:hover{border-color:var(--app-text)}
+.lf-kpi.rojo .n{color:var(--color-danger-700,#b91c1c)}
+.lf-kpi.amar .n{color:var(--color-warning-700)}
+.lf-kpi.azul .n{color:var(--color-primary-700,#1d4ed8)}
+.lf-aviso{border-radius:var(--radius-sm);padding:.6rem .8rem;font-size:.84rem;margin:.5rem 0}
+.lf-aviso.rojo{background:var(--color-danger-100,#fde8e8);color:var(--color-danger-700,#9b1c1c)}
+.lf-aviso.amar{background:var(--color-warning-100);color:var(--color-warning-700)}
+.lf-aviso.verde{background:var(--color-success-100);color:var(--color-success-700)}
+.lf-aviso.gris{background:var(--app-surface-2);color:var(--app-text-2)}
+.lf-tabs{display:flex;gap:.2rem;border-bottom:1px solid var(--app-border);margin:.4rem 0 .9rem;overflow-x:auto}
+.lf-tabs button{white-space:nowrap}
+.lf-tabs button{border:0;background:none;padding:.55rem .9rem;font-weight:700;color:var(--app-text-2);border-bottom:2px solid transparent;margin-bottom:-1px}
+.lf-tabs button.on{color:var(--app-text);border-bottom-color:var(--brand)}
+.lf-tabs .badge{background:var(--app-surface-2);color:var(--app-text);border-radius:99px;font-size:.7rem;margin-left:.3rem}
+.lf-barra{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.7rem}
+.lf-barra .form-select,.lf-barra .form-control{width:auto;flex:0 1 auto}
+.lf-barra .buscar{flex:1 1 200px}
+.lf-pub{border:1px solid var(--app-border);border-radius:var(--radius-card);background:var(--app-surface);margin-bottom:.5rem;overflow:hidden}
+.lf-fila{display:grid;grid-template-columns:56px minmax(0,1.6fr) minmax(0,1.1fr) minmax(0,1.3fr) minmax(0,1fr);gap:.8rem;align-items:center;width:100%;border:0;background:none;text-align:left;padding:.7rem .8rem;color:var(--app-text)}
+.lf-fila img,.lf-fila .sinimg{width:56px;height:56px;object-fit:contain;background:#fff;border-radius:8px;border:1px solid var(--app-border)}
+.lf-fila .tit{font-weight:700;font-size:.9rem;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lf-fila .meta{font-size:.76rem;color:var(--app-muted);margin-top:.15rem}
+.lf-col .l{font-size:.66rem;color:var(--app-muted);text-transform:uppercase;font-weight:700;letter-spacing:.03em}
+.lf-col .v{font-size:.86rem;font-weight:700}
+.lf-col .x{font-size:.74rem;color:var(--app-muted)}
+.lf-emb{display:flex;align-items:center;gap:.25rem;font-size:.8rem;flex-wrap:wrap}
+.lf-emb b{font-weight:800}
+.lf-emb .p{font-size:.68rem;color:var(--app-muted)}
+.lf-chip{display:inline-flex;align-items:center;gap:.25rem;font-size:.68rem;font-weight:800;border-radius:99px;padding:1px 8px;white-space:nowrap}
+.lf-chip.verde{background:var(--color-success-100);color:var(--color-success-700)}
+.lf-chip.amarillo,.lf-chip.reponer_pronto{background:var(--color-warning-100);color:var(--color-warning-700)}
+.lf-chip.rojo,.lf-chip.reponer_ya{background:var(--color-danger-100,#fde8e8);color:var(--color-danger-700,#9b1c1c)}
+.lf-chip.ok{background:var(--color-success-100);color:var(--color-success-700)}
+.lf-chip.exceso{background:var(--color-primary-100,#e7f0ff);color:var(--color-primary-700,#1d4ed8)}
+.lf-chip.sin_ventas,.lf-chip.gris{background:var(--app-surface-2);color:var(--app-text-2)}
+.lf-det{border-top:1px solid var(--app-border);padding:1rem;background:var(--app-surface-2)}
+.lf-det h3{font-size:.95rem;font-weight:800;margin:0 0 .4rem}
+.lf-sec{background:var(--app-surface);border:1px solid var(--app-border);border-radius:var(--radius-card);padding:.9rem 1rem;margin-bottom:.7rem}
+.lf-grid2{display:grid;grid-template-columns:1fr 1fr;gap:.7rem}
+.lf-tabla{width:100%;font-size:.83rem}
+.lf-tabla td{padding:.2rem 0}
+.lf-tabla td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.lf-graf{height:200px;position:relative}
+.lf-vacio{text-align:center;padding:2.5rem 1rem;color:var(--app-muted);border:1px dashed var(--app-border);border-radius:var(--radius-card)}
+.esq{background:linear-gradient(90deg,var(--app-surface-2),var(--app-surface),var(--app-surface-2));background-size:200% 100%;animation:esq 1.2s infinite;border-radius:var(--radius-card)}
+@keyframes esq{to{background-position:-200% 0}}
+.lf-ped{border:1px solid var(--app-border);border-left:4px solid var(--app-border);border-radius:var(--radius-card);background:var(--app-surface);padding:.8rem 1rem;margin-bottom:.5rem}
+.lf-ped.en_transito{border-left-color:var(--color-warning-500,#f59e0b)}
+.lf-ped.en_deposito{border-left-color:#6366f1}
+.lf-ped.enviado_full{border-left-color:var(--color-primary-700,#1d4ed8)}
+.lf-ped.ingresado{border-left-color:var(--color-success-500,#22a06b)}
+@media (max-width: 900px){
+  .lf-fila{grid-template-columns:48px minmax(0,1fr);gap:.5rem .7rem}
+  .lf-fila img,.lf-fila .sinimg{width:48px;height:48px}
+  .lf-fila .lf-col{grid-column:2}
+  .lf-grid2{grid-template-columns:1fr}
+}
+</style>
+
+<div class="page-header">
+  <div>
+    <h1><i class="bi bi-box-seam me-2 text-primary"></i>Logística Full</h1>
+    <div class="sub">Stock en los depósitos de Mercado Libre, rendimiento de cada publicación y cuándo y cuánto reponer.</div>
+  </div>
+  <div class="d-flex gap-2 align-items-center flex-wrap">
+    {% if cuentas|length > 1 %}
+    <select class="form-select form-select-sm" style="width:auto" onchange="location.href='/logistica-full/'+encodeURIComponent(this.value)">
+      {% for c in cuentas %}<option value="{{ c }}" {{ 'selected' if c == alias }}>{{ c }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <span class="small text-muted" id="act"></span>
+    <button class="btn btn-sm btn-outline-secondary" id="btn-act" onclick="cargar(true)"><i class="bi bi-arrow-clockwise"></i> Actualizar</button>
+    <button class="btn btn-sm btn-outline-secondary" onclick="abrirConfig()"><i class="bi bi-gear"></i> Tiempos</button>
+  </div>
+</div>
+
+{% if not cuentas %}
+<div class="lf-aviso gris">No hay cuentas de Mercado Libre conectadas.</div>
+{% else %}
+<div id="resumen"><div class="lf-kpis">{% for _ in range(4) %}<div class="esq" style="height:84px"></div>{% endfor %}</div></div>
+
+<div class="lf-tabs">
+  <button id="t-pubs" class="on" onclick="verTab('pubs')">Publicaciones Full <span class="badge" id="n-pubs"></span></button>
+  <button id="t-ped" onclick="verTab('ped')">Pedidos de reposición <span class="badge" id="n-ped"></span></button>
+  <button id="t-cand" onclick="verTab('cand')">Candidatas a Full</button>
+</div>
+
+<div id="p-pubs">
+  <div class="lf-barra">
+    <select class="form-select form-select-sm" id="f-orden" onchange="cargar()">
+      <option value="dias">Menos días de stock</option><option value="ventas">Más ventas</option>
+      <option value="conversion">Mayor conversión</option><option value="ingresos">Más ingresos</option>
+    </select>
+    <select class="form-select form-select-sm" id="f-rend" onchange="cargar()">
+      <option value="">Todo rendimiento</option><option value="verde">🟢 Funciona bien</option>
+      <option value="amarillo">🟡 Atención</option><option value="rojo">🔴 Bajo rendimiento</option>
+    </select>
+    <select class="form-select form-select-sm" id="f-stock" onchange="cargar()">
+      <option value="">Todo stock</option><option value="reponer_ya">Reponer ya</option>
+      <option value="reponer_pronto">Reponer pronto</option><option value="ok">Stock OK</option><option value="exceso">Exceso de stock</option>
+    </select>
+    <input class="form-control form-control-sm buscar" id="f-q" placeholder="Buscar por título o MLA…" oninput="clearTimeout(TQ);TQ=setTimeout(cargar,300)">
+  </div>
+  <div id="lista">{% for _ in range(4) %}<div class="esq mb-2" style="height:80px"></div>{% endfor %}</div>
+</div>
+<div id="p-ped" style="display:none"><div id="pedidos"></div></div>
+<div id="p-cand" style="display:none"><div id="cands"></div></div>
+
+<div class="modal fade" id="modal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title" id="m-tit"></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body" id="m-cuerpo"></div>
+    <div class="modal-footer"><button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary" id="m-ok">Guardar</button></div>
+  </div></div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if cuentas %}
+<script>
+const ALIAS = {{ alias|tojson }};
+const MARGEN_MIN = {{ margen_min|tojson }};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = v => v == null ? '—' : Math.round(v).toLocaleString('es-AR');
+const money = v => v == null ? '—' : '$ ' + Math.round(v).toLocaleString('es-AR');
+const pct = (v, d = 1) => v == null || isNaN(v) ? '—' : (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('es-AR') + ' %';
+const dec = (v, d = 1) => v == null ? '—' : (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('es-AR');
+const fecha = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) : '—';
+const ESTADO_STOCK = { reponer_ya: 'Reponer ya', reponer_pronto: 'Reponer pronto', ok: 'Stock OK', exceso: 'Exceso de stock', sin_ventas: 'Sin ventas ni stock' };
+const DOT = { verde: '🟢', amarillo: '🟡', rojo: '🔴' };
+const ESTADOS = {
+  pendiente:    { label: 'Pendiente',      icon: 'bi-clock',              next: 'en_transito' },
+  en_transito:  { label: 'En tránsito',    icon: 'bi-truck',              next: 'en_deposito' },
+  en_deposito:  { label: 'En tu depósito', icon: 'bi-building',           next: 'enviado_full' },
+  enviado_full: { label: 'Enviado a Full', icon: 'bi-box-arrow-in-right', next: 'ingresado' },
+  ingresado:    { label: 'Ingresado ✓',    icon: 'bi-check-circle',       next: null },
+};
+let FILAS = [], ABIERTA = null, GRAF = [], TQ = null, TAB = 'pubs', MODAL = null, PEDIDOS = [], REFRESCO = null;
+
+async function pedir(url, opts) {
+  try {
+    const r = await fetch(url, opts); const j = await r.json().catch(() => ({ ok: false, error: 'El servidor no respondió bien (HTTP ' + r.status + ').' }));
+    return j;
+  } catch (e) { return { ok: false, error: 'Sin conexión con el servidor.' }; }
+}
+const qs = o => new URLSearchParams(o).toString();
+
+function verTab(t) {
+  TAB = t;
+  for (const k of ['pubs', 'ped', 'cand']) { $('t-' + k).classList.toggle('on', k === t); $('p-' + k).style.display = k === t ? '' : 'none'; }
+  if (t === 'ped') cargarPedidos();
+  if (t === 'cand') cargarCandidatas();
+}
+
+// ── Resumen + listado ────────────────────────────────────────────────────────
+async function cargar(forzar) {
+  if (forzar) { $('btn-act').disabled = true; $('btn-act').innerHTML = '<span class="spinner-border spinner-border-sm"></span> Leyendo de ML…'; }
+  const j = await pedir('/logistica-full/api/datos?' + qs({ alias: ALIAS, orden: $('f-orden').value, rend: $('f-rend').value,
+                                                          stock: $('f-stock').value, q: $('f-q').value.trim(), forzar: forzar ? '1' : '' }));
+  if (forzar) { $('btn-act').disabled = false; $('btn-act').innerHTML = '<i class="bi bi-arrow-clockwise"></i> Actualizar'; }
+  if (!j.ok) {
+    $('lista').innerHTML = `<div class="lf-aviso rojo">${esc(j.error)} <button class="btn btn-sm btn-link p-0 ms-2" onclick="cargar()">Reintentar</button></div>`;
+    if (!FILAS.length) $('resumen').innerHTML = '';
+    return;
+  }
+  FILAS = j.filas; ABIERTA = null;
+  pintarResumen(j); pintarLista(j);
+  if (j.actualizado) $('act').textContent = `Actualizado ${new Date(j.actualizado).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · se actualiza solo cada ${j.refresco_horas} h`;
+  clearTimeout(REFRESCO); REFRESCO = setTimeout(() => cargar(), 30 * 60 * 1000);   // vuelve a mirar; los datos se renuevan cada N horas
+}
+function filtrarStock(e) { $('f-stock').value = e; $('f-rend').value = ''; cargar(); $('lista').scrollIntoView({ behavior: 'smooth' }); }
+function pintarResumen(j) {
+  const r = j.resumen;
+  $('n-pubs').textContent = r.publicaciones;
+  const cf = j.costo_full;
+  $('resumen').innerHTML = `
+    <div class="lf-kpis">
+      <div class="lf-kpi"><div class="l">Publicaciones en Full</div><div class="n">${num(r.publicaciones)}</div><div class="s">${num(r.unidades)} unidades en los depósitos de ML</div></div>
+      <div class="lf-kpi"><div class="l">Valor del stock (a costo)</div><div class="n">${money(r.valor_costo)}</div>
+        <div class="s">${r.sin_costo ? `${r.sin_costo} sin costo cargado` : 'stock disponible y no disponible'}</div></div>
+      <button class="lf-kpi btn-kpi rojo" onclick="filtrarStock('reponer_ya')"><div class="l">Reponer ya</div><div class="n">${r.reponer_ya}</div><div class="s">${r.reponer_pronto} más para reponer pronto</div></button>
+      <button class="lf-kpi btn-kpi amar" onclick="filtrarStock('')"><div class="l">Sin stock en 15 días</div><div class="n">${r.sin_stock_15}</div><div class="s">al ritmo de venta actual</div></button>
+      <button class="lf-kpi btn-kpi azul" onclick="filtrarStock('exceso')"><div class="l">Exceso de stock</div><div class="n">${r.exceso}</div><div class="s">se mueve lento y paga almacenamiento</div></button>
+    </div>
+    ${r.proximo_envio ? `<div class="lf-aviso ${r.reponer_ya ? 'rojo' : 'amar'}"><i class="bi bi-truck"></i> <b>Tu próximo envío a Full debería salir antes del ${fecha(r.proximo_envio)}.</b>
+      <a href="#" onclick="filtrarStock('${r.reponer_ya ? 'reponer_ya' : 'reponer_pronto'}');return false">Ver qué mandar</a></div>`
+      : r.publicaciones ? '<div class="lf-aviso verde"><i class="bi bi-check-circle"></i> No hace falta mandar stock a Full en las próximas dos semanas.</div>' : ''}
+    ${j.estacionalidad ? `<div class="lf-aviso amar"><i class="bi bi-calendar-event"></i> ${esc(j.estacionalidad)}</div>` : ''}
+    ${j.ml_error ? `<div class="lf-aviso gris"><i class="bi bi-info-circle"></i> ${esc(j.ml_error)} Las proyecciones usan solo tus ventas.</div>` : ''}
+    <div class="small text-muted mb-2">Costo de Full de los últimos 30 días (almacenamiento, antigüedad, retiros): ${cf.total == null ? 'no se pudo leer de Contabilidad' :
+      cf.total ? `${money(cf.total)}, ${money(cf.por_unidad)} por unidad vendida en Full: se descuenta del margen de cada publicación` : 'sin cargos en la facturación importada'}.</div>`;
+}
+function emb(f) {
+  const ctr = f.ctr != null ? `<span class="p">${pct(f.ctr, 2)}</span>` : '';
+  return `<div class="lf-emb"><b>${f.impresiones == null ? '—' : num(f.impresiones)}</b><span class="p">impr.</span> ${ctr}<i class="bi bi-arrow-right-short"></i>
+    <b>${num(f.visitas)}</b><span class="p">visitas</span> <span class="p">${pct(f.conversion)}</span><i class="bi bi-arrow-right-short"></i><b>${num(f.ventas)}</b><span class="p">ventas</span></div>`;
+}
+function pintarLista(j) {
+  if (!FILAS.length) {
+    $('lista').innerHTML = `<div class="lf-vacio">${j.total ? 'Ninguna publicación coincide con estos filtros.' :
+      'No hay publicaciones con Envíos Full en esta cuenta.<div class="small mt-1">Mirá la pestaña "Candidatas a Full" para ver cuáles convendría mandar.</div>'}</div>`;
+    return;
+  }
+  $('lista').innerHTML = FILAS.map((f, i) => {
+    const s = f.stock;
+    return `<div class="lf-pub" id="pub-${i}">
+      <button class="lf-fila" onclick="abrir(${i})">
+        ${f.imagen ? `<img src="${esc(f.imagen)}" alt="" loading="lazy">` : '<div class="sinimg"></div>'}
+        <div style="min-width:0"><div class="tit">${esc(f.titulo)}</div>
+          <div class="meta">${money(f.precio)} · ${esc(f.item_id)}${f.estado_pub === 'paused' ? ' · pausada' : ''}</div>
+          <div class="d-flex gap-1 mt-1 flex-wrap"><span class="lf-chip ${f.rendimiento.color}">${DOT[f.rendimiento.color]} ${esc(f.rendimiento.texto.split(':')[0])}</span>
+            <span class="lf-chip ${s.estado}">${ESTADO_STOCK[s.estado]}</span></div></div>
+        <div class="lf-col"><div class="l">Stock en Full</div><div class="v">${num(f.disponible)} disp.</div>
+          <div class="x">${f.en_camino ? num(f.en_camino) + ' en camino · ' : ''}${f.no_disponible ? num(f.no_disponible) + ' no disp.' : s.dias != null ? dec(s.dias, 0) + ' días' : 'sin ventas'}</div></div>
+        <div class="lf-col"><div class="l">Embudo 30 días</div>${emb(f)}</div>
+        <div class="lf-col"><div class="l">Ventas 30 días</div><div class="v">${num(f.ventas)} u · ${dec(f.ritmo.diario)}/día</div><div class="x">${money(f.ingresos)}</div></div>
+      </button>
+      <div class="lf-det" id="det-${i}" hidden></div></div>`;
+  }).join('');
+}
+
+// ── Detalle ──────────────────────────────────────────────────────────────────
+function cerrar() {
+  GRAF.forEach(g => g.destroy()); GRAF = [];
+  if (ABIERTA != null && $('det-' + ABIERTA)) { $('det-' + ABIERTA).hidden = true; $('det-' + ABIERTA).innerHTML = ''; }
+  ABIERTA = null;
+}
+async function abrir(i) {
+  const misma = ABIERTA === i; cerrar(); if (misma) return;
+  ABIERTA = i; const f = FILAS[i], box = $('det-' + i);
+  box.hidden = false; box.innerHTML = '<div class="esq" style="height:220px"></div>';
+  const j = await pedir('/logistica-full/api/detalle?' + qs({ alias: ALIAS, item_id: f.item_id }));
+  if (ABIERTA !== i) return;
+  if (!j.ok) { box.innerHTML = `<div class="lf-aviso rojo">${esc(j.error)}</div>`; return; }
+  const F = j.fila, s = F.stock, r = F.ritmo, ml = F.ml;
+  const rango = s.quiebre_desde && s.quiebre_hasta && s.quiebre_desde !== s.quiebre_hasta ? `entre el ${fecha(s.quiebre_desde)} y el ${fecha(s.quiebre_hasta)}` : s.quiebre ? `el ${fecha(s.quiebre)}` : '';
+  const nd = Object.entries(F.no_disponible_detalle || {});
+  const corte = j.por_que.corte;
+  box.innerHTML = `
+    <div class="lf-sec">
+      <h3>${DOT[F.rendimiento.color]} Por qué ${F.rendimiento.color === 'verde' ? 'funciona' : F.rendimiento.color === 'rojo' ? 'no funciona' : 'está así'}</h3>
+      <div style="font-size:.9rem">${esc(j.por_que.texto)}</div>
+      <div class="d-flex gap-2 flex-wrap mt-2">
+        <a class="btn btn-sm ${corte ? 'btn-primary' : 'btn-outline-secondary'}" href="/optimizaciones/${encodeURIComponent(ALIAS)}?item=${encodeURIComponent(F.item_id)}"><i class="bi bi-stars"></i> Optimizar con IA</a>
+        <a class="btn btn-sm btn-outline-secondary" href="/cambios/${encodeURIComponent(ALIAS)}?q=${encodeURIComponent(F.item_id)}"><i class="bi bi-magic"></i> Ver en Cambios</a>
+        <a class="btn btn-sm btn-link" href="${esc(F.permalink)}" target="_blank" rel="noopener">Ver en Mercado Libre <i class="bi bi-box-arrow-up-right"></i></a></div>
+      <div class="small text-muted mt-2">Margen 30 días: ${F.margen == null ? 'falta el costo' : `<b>${pct(F.margen)}</b>`}${F.margen_full != null ? ` · con el costo de Full: <b class="${F.margen_full < MARGEN_MIN ? 'text-danger' : 'text-success'}">${pct(F.margen_full)}</b>${F.margen_full < MARGEN_MIN ? ' (debajo del 35 %)' : ''}` : ''}</div>
+    </div>
+    <div class="lf-grid2">
+      <div class="lf-sec"><h3><i class="bi bi-graph-down"></i> Proyección de stock</h3>
+        <table class="lf-tabla">
+          <tr><td>Disponible en Full</td><td><b>${num(F.disponible)}</b></td></tr>
+          ${F.en_camino ? `<tr><td>En camino al depósito</td><td>${num(F.en_camino)}</td></tr>` : ''}
+          ${nd.length ? nd.map(([k, v]) => `<tr><td>No disponible: ${esc(k)}</td><td>${num(v)}</td></tr>`).join('') : `<tr><td>No disponible</td><td>${num(F.no_disponible)}</td></tr>`}
+          ${F.deposito_propio ? `<tr><td>En tu depósito (Flex)</td><td>${num(F.deposito_propio)}</td></tr>` : ''}
+          ${j.deposito_manual != null ? `<tr><td>Depósito propio (cargado a mano)</td><td>${num(j.deposito_manual)}</td></tr>` : ''}
+          <tr><td>Ventas por día</td><td>${dec(r.diario, 2)} <span class="text-muted">(entre ${dec(r.bajo, 2)} y ${dec(r.alto, 2)})</span></td></tr>
+          <tr><td>Días de cobertura</td><td><b>${s.dias == null ? '—' : dec(s.dias, 0)}</b></td></tr>
+          <tr><td>Se agota${F.en_camino ? ` <span class="text-muted">(contando ${num(F.en_camino)} en camino)</span>` : ''}</td><td><b>${rango || '—'}</b></td></tr>
+        </table>
+        ${r.sin_stock_corregido ? `<div class="small text-muted mt-1">El ritmo descuenta ${r.sin_stock_corregido} días sin stock de las últimas 4 semanas.</div>` : ''}
+        ${j.estacionalidad ? `<div class="lf-aviso amar mb-0">${esc(j.estacionalidad)}</div>` : ''}
+        <div class="lf-graf mt-2"><canvas id="g-stock"></canvas></div></div>
+      <div class="lf-sec"><h3><i class="bi bi-truck"></i> Cuándo y cuánto reponer</h3>
+        ${s.alerta ? `<div class="lf-aviso ${s.estado === 'exceso' ? 'amar' : 'rojo'}"><b>${esc(s.alerta)}</b></div>` : ''}
+        <table class="lf-tabla">
+          <tr><td>Fecha recomendada de envío</td><td><b>${s.fecha_envio ? fecha(s.fecha_envio) : '—'}</b></td></tr>
+          <tr><td>Cantidad sugerida</td><td><b>${num(s.cantidad)} u</b> <span class="text-muted">(${j.config.cobertura_dias} días de venta)</span></td></tr>
+          <tr><td>Tiempo de reposición</td><td>${F.lead} días + ${j.config.seguridad_dias} de seguridad <a href="#" onclick="leadItem('${esc(F.item_id)}', ${F.lead});return false">cambiar</a></td></tr>
+          ${ml ? `<tr><td>Mercado Libre sugiere</td><td>${ml.sugerida ? num(ml.sugerida) + ' u' : ml.tipo === 'NO_REPLENISHMENT' ? 'no reponer' : '—'}${ml.urgencia ? ' · ' + esc(URG[ml.urgencia] || ml.urgencia) : ''}${ml.estrella ? ' · ⭐ producto estrella' : ''}</td></tr>` : ''}
+        </table>
+        ${s.aviso_exceso ? `<div class="lf-aviso amar">${esc(s.aviso_exceso)}</div>` : ''}
+        ${s.cantidad ? `<button class="btn btn-sm btn-primary mt-2" onclick="armarPedido([{item_id:'${esc(F.item_id)}', titulo:${esc(JSON.stringify(F.titulo))}, unidades:${s.cantidad}}])"><i class="bi bi-plus-circle"></i> Armar pedido de ${num(s.cantidad)} u</button>` : ''}
+        <div class="lf-graf mt-2" style="height:150px"><canvas id="g-ventas"></canvas></div>
+        ${j.historial_ml.length ? `<details class="mt-2"><summary class="small">Ventas por semana según ML</summary><table class="lf-tabla mt-1">${j.historial_ml.map(h =>
+          `<tr><td>${fecha(h.desde)} al ${fecha(h.hasta)}</td><td>${num(h.unidades)} u${h.sin_stock ? ` · <span class="text-danger">${h.sin_stock} días sin stock</span>` : ''}</td></tr>`).join('')}</table></details>` : ''}
+      </div>
+    </div>`;
+  dibujar(j);
+}
+const URG = { URGENT: 'urgente', THIS_WEEK: 'esta semana', NEXT_WEEK: 'la semana que viene', IN_TWO_WEEKS: 'en dos semanas', NO_URGENCY: 'sin urgencia' };
+function dibujar(j) {
+  if (!window.Chart) return;
+  const col = getComputedStyle(document.body).getPropertyValue('--app-muted') || '#888';
+  const opts = { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+                 scales: { x: { ticks: { color: col, maxTicksLimit: 8 }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: col, precision: 0 } } } };
+  const ss = j.serie_stock;
+  GRAF.push(new Chart($('g-stock'), { type: 'line', data: { labels: ss.map(p => fecha(p.fecha)),
+    datasets: [{ data: ss.map(p => p.stock), borderColor: '#3483fa', backgroundColor: 'rgba(52,131,250,.12)', fill: true, pointRadius: 0, tension: .2 }] }, options: opts }));
+  const sv = j.serie_ventas;
+  GRAF.push(new Chart($('g-ventas'), { type: 'bar', data: { labels: sv.map(p => fecha(p.fecha)),
+    datasets: [{ data: sv.map(p => p.unidades), backgroundColor: '#00a650' }] }, options: { ...opts, plugins: { legend: { display: false }, title: { display: true, text: 'Ventas por día (30 días)', color: col } } } }));
+}
+
+// ── Configuración de tiempos ─────────────────────────────────────────────────
+function modal(titulo, cuerpo, okTxt, fn) {
+  $('m-tit').textContent = titulo; $('m-cuerpo').innerHTML = cuerpo; $('m-ok').textContent = okTxt;
+  $('m-ok').onclick = async () => { $('m-ok').disabled = true; try { if (await fn() !== false) MODAL.hide(); } finally { $('m-ok').disabled = false; } };
+  MODAL = MODAL || new bootstrap.Modal($('modal')); MODAL.show();
+}
+async function abrirConfig() {
+  const j = await pedir('/logistica-full/api/config?alias=' + encodeURIComponent(ALIAS)); if (!j.ok) return alert(j.error);
+  const c = j.config, campo = (k, t, d) => `<div class="col-sm-6"><label class="form-label">${t}</label><input type="number" class="form-control" id="c-${k}" value="${c[k]}"><div class="small text-muted">${d}</div></div>`;
+  modal('Tiempos de reposición', `<div class="row g-3">
+    ${campo('global_lead_days', 'Tiempo de reposición (días)', 'Preparación + transporte + recepción en el depósito de ML.')}
+    ${campo('seguridad_dias', 'Margen de seguridad (días)', 'Se resta además del tiempo de reposición.')}
+    ${campo('cobertura_dias', 'Días que cubre cada envío', 'La cantidad sugerida alcanza para estos días de venta.')}
+    ${campo('exceso_dias', 'Exceso a partir de (días de stock)', 'Más que esto se marca como exceso: paga almacenamiento.')}
+    ${campo('refresco_horas', 'Actualizar datos de ML cada (horas)', 'Entre 1 y 24. Respeta los límites de la API.')}</div>`, 'Guardar', async () => {
+    const body = { alias: ALIAS }; for (const k of ['global_lead_days', 'seguridad_dias', 'cobertura_dias', 'exceso_dias', 'refresco_horas']) body[k] = $('c-' + k).value;
+    const r = await pedir('/logistica-full/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) { alert(r.error); return false; }
+    cargar();
+  });
+}
+function leadItem(iid, actual) {
+  modal('Tiempo de reposición de esta publicación', `<label class="form-label">Días (vacío = usar el general)</label><input type="number" class="form-control" id="c-lead" value="${actual}">`, 'Guardar', async () => {
+    const r = await pedir('/logistica-full/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ alias: ALIAS, items: { [iid]: { lead_days: $('c-lead').value } } }) });
+    if (!r.ok) { alert(r.error); return false; }
+    cargar();
+  });
+}
+
+// ── Pedidos de reposición ────────────────────────────────────────────────────
+async function cargarPedidos() {
+  $('pedidos').innerHTML = '<div class="esq" style="height:90px"></div>';
+  const j = await pedir('/api/full-pedidos/' + encodeURIComponent(ALIAS));
+  if (!j.ok) { $('pedidos').innerHTML = `<div class="lf-aviso rojo">${esc(j.error || 'No se pudieron leer los pedidos')}</div>`; return; }
+  PEDIDOS = j.pedidos;
+  const activos = PEDIDOS.filter(p => p.estado !== 'ingresado');
+  $('n-ped').textContent = activos.length || '';
+  const urg = FILAS.filter(f => ['reponer_ya', 'reponer_pronto'].includes(f.stock.estado) && f.stock.cantidad);
+  $('pedidos').innerHTML = `
+    ${urg.length ? `<div class="lf-aviso amar d-flex justify-content-between align-items-center gap-2 flex-wrap"><span>${urg.length} ${urg.length === 1 ? 'publicación' : 'publicaciones'} para reponer en las próximas dos semanas.</span>
+      <button class="btn btn-sm btn-primary" onclick="armarPedido(FILAS.filter(f=>['reponer_ya','reponer_pronto'].includes(f.stock.estado)&&f.stock.cantidad).map(f=>({item_id:f.item_id,titulo:f.titulo,unidades:f.stock.cantidad})))"><i class="bi bi-plus-circle"></i> Armar pedido con todas</button></div>` : ''}
+    <div class="small text-muted mb-2">Las unidades de un pedido "Enviado a Full" cuentan como "en camino" hasta que lo marcás como ingresado. Al marcarlo enviado se descuentan de tu depósito propio.</div>
+    ${PEDIDOS.length ? PEDIDOS.map(p => {
+      const e = ESTADOS[p.estado] || ESTADOS.pendiente, tot = (p.items || []).reduce((a, x) => a + (+x.unidades || 0), 0);
+      return `<div class="lf-ped ${esc(p.estado)}"><div class="d-flex justify-content-between gap-2 flex-wrap">
+        <div><b><i class="bi ${e.icon}"></i> ${esc(e.label)}</b> <span class="small text-muted">· pedido #${esc(p.id)} · ${esc(p.fecha_creacion)} · ${num(tot)} unidades</span>
+          ${p.notas ? `<div class="small">${esc(p.notas)}</div>` : ''}</div>
+        <div class="d-flex gap-1">${e.next ? `<button class="btn btn-sm btn-outline-primary" onclick="estadoPedido('${esc(p.id)}','${e.next}')">Pasar a "${esc(ESTADOS[e.next].label)}"</button>` : ''}
+          <button class="btn btn-sm btn-link text-danger" onclick="borrarPedido('${esc(p.id)}')">Borrar</button></div></div>
+        <table class="lf-tabla mt-1">${(p.items || []).map(x => `<tr><td>${esc(x.titulo || x.item_id)} <span class="text-muted">${esc(x.item_id)}</span></td><td>${num(x.unidades)} u</td></tr>`).join('')}</table></div>`;
+    }).join('') : '<div class="lf-vacio">No hay pedidos de reposición. Armá uno desde una publicación para reponer.</div>'}`;
+}
+function armarPedido(items) {
+  modal('Nuevo pedido de reposición', `<table class="lf-tabla">${items.map((x, k) => `<tr><td>${esc(x.titulo)} <span class="text-muted small">${esc(x.item_id)}</span></td>
+    <td style="width:110px"><input type="number" min="0" class="form-control form-control-sm" id="pi-${k}" value="${x.unidades}"></td></tr>`).join('')}</table>
+    <label class="form-label mt-2">Notas (opcional)</label><input class="form-control" id="p-notas" placeholder="Ej.: proveedor, lote">`, 'Crear pedido', async () => {
+    const its = items.map((x, k) => ({ item_id: x.item_id, titulo: x.titulo, unidades: Math.max(0, Math.round(+$('pi-' + k).value || 0)) })).filter(x => x.unidades > 0);
+    if (!its.length) { alert('Poné al menos una unidad.'); return false; }
+    const r = await pedir('/api/full-pedidos/' + encodeURIComponent(ALIAS), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: its, notas: $('p-notas').value }) });
+    if (!r.ok) { alert(r.error); return false; }
+    verTab('ped');
+  });
+}
+async function estadoPedido(id, estado) {
+  const r = await pedir(`/api/full-pedido/${encodeURIComponent(ALIAS)}/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ estado }) });
+  if (!r.ok) return alert(r.error);
+  cargarPedidos(); if (estado === 'enviado_full' || estado === 'ingresado') cargar();
+}
+async function borrarPedido(id) {
+  if (!confirm('¿Borrar este pedido? No toca nada en Mercado Libre.')) return;
+  await pedir(`/api/full-pedido/${encodeURIComponent(ALIAS)}/${id}`, { method: 'DELETE' }); cargarPedidos(); cargar();
+}
+
+// ── Candidatas ───────────────────────────────────────────────────────────────
+async function cargarCandidatas() {
+  $('cands').innerHTML = '<div class="esq" style="height:90px"></div>';
+  const j = await pedir('/logistica-full/api/candidatas?alias=' + encodeURIComponent(ALIAS));
+  if (!j.ok) { $('cands').innerHTML = `<div class="lf-aviso rojo">${esc(j.error)}</div>`; return; }
+  $('cands').innerHTML = `<div class="small text-muted mb-2">Publicaciones con envío propio o Flex que venden al menos 6 unidades por mes. Full les da entrega rápida y envío gratis; tené en cuenta que el costo de Full baja el margen (mínimo 35 %).</div>
+    ${j.candidatas.length ? j.candidatas.map(c => `<div class="lf-pub"><div class="lf-fila" style="grid-template-columns:56px minmax(0,1fr) auto">
+      ${c.imagen ? `<img src="${esc(c.imagen.replace('http://', 'https://'))}" alt="" loading="lazy">` : '<div class="sinimg"></div>'}
+      <div style="min-width:0"><div class="tit">${esc(c.titulo)}</div><div class="meta">${money(c.precio)} · stock ${num(c.stock)} · ${esc(c.item_id)}</div>
+        <div class="small mt-1">${c.razones.map(esc).join(' · ')}</div></div>
+      <a class="btn btn-sm btn-link" href="${esc(c.permalink)}" target="_blank" rel="noopener">Ver <i class="bi bi-box-arrow-up-right"></i></a></div></div>`).join('')
+      : '<div class="lf-vacio">Ninguna publicación fuera de Full vende lo suficiente para recomendarla.</div>'}`;
+}
+
+cargar();
+pedir('/api/full-pedidos/' + encodeURIComponent(ALIAS)).then(j => { if (j.ok) $('n-ped').textContent = j.pedidos.filter(p => p.estado !== 'ingresado').length || ''; });
+</script>
+{% endif %}
+{% endblock %}

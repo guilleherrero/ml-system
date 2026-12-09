@@ -426,6 +426,8 @@ function pedirRevertir(id) {
 }
 
 if (ALIAS) {
+  const qUrl = new URLSearchParams(location.search).get('q');   // ?q=MLA… abre filtrado (desde Logística Full)
+  if (qUrl) $('f-q').value = qUrl;
   verTab(TAB);
   // contadores de la otra pestaña
   if (TAB === 'cambios') pedir('/cambios/api/monitoreo?alias=' + encodeURIComponent(ALIAS)).then(j => { if (j.ok) $('n-monitoreo').textContent = j.resumen.activos; });
