@@ -78,7 +78,7 @@ def borrar_borrador(alias: str, bid: str) -> None:
 def lista_borradores(alias: str) -> list[dict]:
     out = [{'id': b['id'], 'nombre': (b.get('producto') or {}).get('nombre') or 'Sin nombre',
             'titulo': b.get('titulo') or '', 'paso': b.get('paso') or 1, 'actualizado': b.get('actualizado'),
-            'publicada': b.get('publicada')}
+            'publicada': b.get('publicada'), 'duplica': (b.get('origen') or {}).get('item_id')}
            for b in borradores(alias).values()]
     return sorted(out, key=lambda b: b['actualizado'] or '', reverse=True)
 
@@ -445,7 +445,12 @@ def armar_payload(b: dict, attrs: list[dict], listing_type: str, tag: str | None
     }
     # User Products: ML arma el título solo a partir de family_name + atributos;
     # mandar title junto a family_name da error.
-    payload['family_name' if up else 'title'] = (b.get('titulo') or '')[:TITULO_MAX]
+    # Un duplicado de "otra variante" manda el family_name de la original para
+    # que ML lo agrupe con ella.
+    if up:
+        payload['family_name'] = (b.get('family_name') or b.get('titulo') or '')[:TITULO_MAX]
+    else:
+        payload['title'] = (b.get('titulo') or '')[:TITULO_MAX]
     if tag:
         payload['tags'] = [tag]
     return payload
@@ -464,6 +469,8 @@ def validar(b: dict, attrs: list[dict], margen_real: float | None) -> list[str]:
             errores.append('Falta el precio.')
     except (TypeError, ValueError):
         errores.append('El precio no es un número.')
+    if '⚠️ completar' in (b.get('descripcion') or ''):
+        errores.append('La descripción tiene datos marcados con ⚠️ para completar.')
     fp = porcentaje_ficha(attrs, b.get('atributos') or {})
     if fp['faltan_requeridos']:
         errores.append('Faltan atributos obligatorios: ' + ', '.join(fp['faltan_requeridos'][:6]) + '.')

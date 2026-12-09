@@ -56,14 +56,31 @@
 .cp-borr{display:flex;flex-direction:column;gap:.35rem;margin-bottom:1rem}
 .cp-borr a{display:flex;justify-content:space-between;gap:.5rem;border:1px solid var(--app-border);border-radius:var(--radius-sm);padding:.45rem .7rem;color:var(--app-text);text-decoration:none;font-size:.84rem}
 .cp-cont{font-size:.74rem;color:var(--app-muted);text-align:right}
+.cp-inicio{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+.cp-elige{display:flex;flex-direction:column;gap:.3rem;align-items:flex-start;text-align:left;border:1px solid var(--app-border);background:var(--app-surface);border-radius:var(--radius-card);padding:1.1rem 1.2rem;color:var(--app-text)}
+.cp-elige:hover{border-color:var(--app-text)}
+.cp-elige i{font-size:1.5rem}
+.cp-elige b{font-size:1rem}
+.cp-elige span{font-size:.82rem;color:var(--app-muted)}
+.cp-dup-lista{display:flex;flex-direction:column;max-height:430px;overflow:auto}
+.cp-dup-img{width:48px;height:48px;object-fit:contain;background:#fff;border-radius:6px;flex:none}
+.cp-chip{font-size:.66rem;font-weight:800;border-radius:99px;padding:1px 8px;white-space:nowrap}
+.cp-chip.verde{background:var(--color-success-100);color:var(--color-success-700)}
+.cp-chip.gris{background:var(--app-surface-2);color:var(--app-text-2)}
+.cp-chip.amar{background:var(--color-warning-100);color:var(--color-warning-700)}
+.cp-dif{margin-left:auto;font-size:.66rem;font-weight:800;border-radius:99px;padding:0 6px;background:var(--color-primary-100,#e7f0ff);color:var(--color-primary-700,#1d4ed8)}
+.cp-attr .tag.cambio,.tag.cambio{font-size:.66rem;font-weight:800;border-radius:99px;padding:1px 7px;margin-left:.3rem;background:var(--color-primary-100,#e7f0ff);color:var(--color-primary-700,#1d4ed8)}
+.cp-orig{font-size:.76rem;color:var(--app-muted);margin-top:.2rem}
+.cp-foto .nueva{position:absolute;top:24px;left:4px;font-size:.62rem;font-weight:800;background:var(--color-primary-700,#1d4ed8);color:#fff;border-radius:99px;padding:1px 6px}
 @media (max-width: 860px){
-  .cp-wrap{grid-template-columns:1fr}
+  .cp-wrap{grid-template-columns:minmax(0,1fr)}
   .cp-pasos{position:static;flex-direction:row;overflow-x:auto;gap:.3rem;padding-bottom:.3rem}
   .cp-pasos button{white-space:nowrap;padding:.35rem .5rem}
   .cp-pasos button .txt{display:none}
   .cp-pasos button.on .txt{display:inline}
   .cp-attr{grid-template-columns:1fr}
   .cp-prev{grid-template-columns:1fr}
+  .cp-inicio{grid-template-columns:1fr}
 }
 </style>
 
@@ -88,6 +105,7 @@
 <div class="cp-wrap">
   <ol class="cp-pasos" id="pasos"></ol>
   <div>
+    <div id="dup-banner"></div>
     <div class="cp-card" id="paso"></div>
     <div id="err" class="cp-aviso rojo d-none"></div>
   </div>
@@ -116,6 +134,8 @@ const GARANTIAS = {{ garantias|tojson }};
 const COSTO_IA = {{ costo_ia|tojson }};
 const BORRADORES = {{ borradores|tojson }};
 const BORRADOR_ID = {{ (borrador_id or '')|tojson }};
+const DUPLICAR = {{ (duplicar or '')|tojson }};
+const MOTIVOS = Object.fromEntries({{ motivos|tojson }});   // en el orden del pedido
 const MARGEN_MIN = 35, TITULO_MAX = 60, FOTOS_REC = 6, LADO_MIN = 1200, DESC_MIN = 500;
 const COND = { new: 'Nuevo', used: 'Usado', refurbished: 'Reacondicionado' };
 const PASOS = ['Producto', 'Categoría', 'Título', 'Ficha técnica', 'Fotos', 'Descripción', 'Precio', 'Envío, stock y garantía', 'Revisión'];
@@ -127,13 +147,15 @@ const pct = v => v == null || isNaN(v) ? '—' : (Math.round(v * 10) / 10).toLoc
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, '').trim();
 
 // Estado de la publicación en armado. Es lo que se guarda como borrador.
-let B = {
+const nuevoB = () => ({
   paso: 1, producto: { nombre: '', marca: '', modelo: '', costo: '' }, condicion: 'new',
   categoria: null, catalogo: null, ia: null, titulo: '', titulo_de_ia: false,
   atributos: {}, fotos: [], descripcion: '', modalidad: '0', precio: '', promo: 0,
   paquete: { peso: '', largo: '', ancho: '', alto: '' }, envio_gratis: false, stock: 1,
   garantia: 'Garantía del vendedor', garantia_tiempo: '90 días', margen: null,
-};
+});
+let B = nuevoB();
+let MODO = 'flujo';   // 'inicio' (elegir cómo empezar), 'elegir' (qué duplicar) o 'flujo' (los 9 pasos)
 let ATTRS = null, CALC = null, CALC_KEY = '', IA_POLL = null, MODAL = null, CAMBIOS = false;
 
 function err(msg) { const e = $('err'); e.textContent = msg || ''; e.classList.toggle('d-none', !msg); }
@@ -161,9 +183,11 @@ function faltaEn(n) {
   if (n === 1) return !p.nombre.trim() ? 'Poné el nombre del producto.' : !(+p.costo > 0) ? 'Poné el costo: sin costo no se puede asegurar el 35 % de margen.' : '';
   if (n === 2) return !B.categoria ? 'Elegí una categoría.' : '';
   if (n === 3) return !B.titulo.trim() ? 'Elegí o escribí un título.' : B.titulo.length > TITULO_MAX ? 'El título pasa los 60 caracteres.' : '';
+  if (n === 4 && mismaUP()) return '';
   if (n === 4) { const f = ficha(); return f.faltan.length ? 'Faltan obligatorios: ' + f.faltan.slice(0, 4).join(', ') + '.' : ''; }
   if (n === 5) return !B.fotos.length ? 'Subí al menos una foto.' : '';
-  if (n === 6) return '';
+  if (n === 6) return B.descripcion.includes('⚠️ completar') ? 'Completá lo marcado con ⚠️ en la descripción.' : '';
+  if (n === 7 && B.origen && B.duplicado.motivo === 'tipo' && String(B.modalidad) === String(B.origen.modalidad)) return 'Elegí un tipo de publicación distinto al de la original.';
   if (n === 7) return !(+B.precio > 0) ? 'Poné el precio.' : B.margen == null ? 'Esperá a que se verifique el margen con ML.' : B.margen < MARGEN_MIN / 100 - 1e-9 ? 'Con ese precio el margen queda debajo de 35 %.' : '';
   if (n === 8) return !(+B.stock > 0) ? 'Poné el stock.' : '';
   return '';
@@ -179,8 +203,9 @@ function ficha() {
 
 function pintarPasos() {
   $('pasos').innerHTML = PASOS.map((t, i) => {
-    const n = i + 1, ok = n < B.paso && !faltaEn(n);
-    return `<li><button class="${n === B.paso ? 'on' : ''} ${ok ? 'ok' : ''}" onclick="ir(${n})"><span class="n">${ok ? '✓' : n}</span><span class="txt">${t}</span></button></li>`;
+    const n = i + 1, ok = n < B.paso && !faltaEn(n), D = difs();
+    const dif = D && D[n] ? '<span class="cp-dif" title="Distinto a la original">cambió</span>' : '';
+    return `<li><button class="${n === B.paso ? 'on' : ''} ${ok ? 'ok' : ''}" onclick="ir(${n})"><span class="n">${ok ? '✓' : n}</span><span class="txt">${t}</span>${dif}</button></li>`;
   }).join('');
 }
 function ir(n) {
@@ -192,15 +217,138 @@ function pie(extra = '') {
   const sig = B.paso < 9 ? `<button class="btn btn-primary" onclick="ir(${B.paso + 1})">Siguiente <i class="bi bi-arrow-right"></i></button>` : '';
   return `<div class="cp-pie">${atras}<div class="d-flex gap-2 flex-wrap">${extra}<button class="btn btn-outline-secondary" onclick="guardar()"><i class="bi bi-save"></i> Guardar borrador</button>${sig}</div></div>`;
 }
-function pintar() { pintarPasos(); RENDER[B.paso](); }
+function pintar() { if (MODO !== 'flujo') return; pintarPasos(); pintarBanner(); RENDER[B.paso](); }
+
+// ── Duplicar ─────────────────────────────────────────────────────────────────
+// La original solo se lee. B.origen es la foto de cómo estaba, para marcar lo
+// que cambió y avisar si la copia queda casi igual.
+function mismaUP() {
+  return !!(B.origen && B.vendedor_up && B.duplicado && B.duplicado.motivo === 'tipo' && B.origen.user_product_id && !B.origen.catalogo);
+}
+function difs() {
+  const o = B.origen; if (!o) return null;
+  const n = x => norm(x).replace(/\s+/g, ' '), a = B.atributos || {}, ao = o.atributos || {};
+  const attrs = [...new Set([...Object.keys(a), ...Object.keys(ao)])].filter(k => n(a[k]) !== n(ao[k]));
+  return { 2: (B.categoria || {}).id !== o.categoria, 3: n(B.titulo) !== n(o.titulo), 4: attrs.length > 0, attrs: new Set(attrs),
+           5: JSON.stringify(B.fotos.map(f => f.id)) !== JSON.stringify(o.fotos || []), 6: n(B.descripcion) !== n(o.descripcion),
+           7: Math.round(+B.precio * 100) !== Math.round(+o.precio * 100) || String(B.modalidad) !== String(o.modalidad),
+           8: !!B.envio_gratis !== !!o.envio_gratis || String(B.stock) !== String(o.stock) || B.garantia !== o.garantia || B.garantia_tiempo !== o.garantia_tiempo };
+}
+const nomMod = k => (MODALIDADES.find(m => m[0] === String(k)) || [, ''])[1];
+function pintarBanner() {
+  const el = $('dup-banner'), o = B.origen;
+  if (!o) { el.innerHTML = ''; return; }
+  const d = B.duplicado || {};
+  el.innerHTML = `<div class="cp-aviso gris d-flex justify-content-between gap-2 flex-wrap mt-0">
+      <span><i class="bi bi-copy me-1"></i>Duplicando <a href="${esc(o.permalink || '#')}" target="_blank" rel="noopener">${esc(o.item_id)}</a>
+        · <b>${esc(MOTIVOS[d.motivo] || 'sin motivo')}${d.motivo === 'pack' ? ' (x' + esc(d.unidades) + ')' : ''}</b>. La original no se modifica.</span>
+      <a href="/crear-publicacion/${encodeURIComponent(ALIAS)}?duplicar=${encodeURIComponent(o.item_id)}" onclick="return !CAMBIOS || confirm('¿Empezar de nuevo? Se pierden los cambios no guardados.')">Cambiar</a></div>
+    ${B.paso === 1 && (B.avisos_dup || []).length ? (B.avisos_dup).map(a => `<div class="cp-aviso amar">${esc(a)}</div>`).join('') : ''}
+    ${mismaUP() ? `<div class="cp-aviso gris"><i class="bi bi-info-circle"></i> Es el mismo producto con otro tipo de publicación: ML usa el título, las fotos y la ficha de la original. Acá cambiás el tipo, el precio, la descripción, el stock y la garantía.</div>` : ''}`;
+}
+const orig = txt => B.origen ? `<div class="cp-orig">Original: ${txt}</div>` : '';
+
+function inicio() {
+  MODO = 'inicio'; $('pasos').innerHTML = ''; $('dup-banner').innerHTML = '';
+  const borr = BORRADORES.filter(b => !b.publicada);
+  $('paso').innerHTML = `<h2>¿Cómo querés empezar?</h2><div class="sub">Las dos opciones usan los mismos pasos, la IA y la Calculadora. Nunca se publica con menos de 35 % de margen.</div>
+    <div class="cp-inicio">
+      <button class="cp-elige" onclick="desdeCero()"><i class="bi bi-plus-lg"></i><b>Crear desde cero</b><span>Un producto nuevo, paso a paso.</span></button>
+      <button class="cp-elige" onclick="elegirDup()"><i class="bi bi-copy"></i><b>Duplicar publicación existente</b><span>Copia todo de una publicación tuya para hacer otra variante, un pack o el otro tipo de publicación. La original no se toca.</span></button>
+    </div>
+    ${borr.length ? `<div class="mt-3 mb-2"><b style="font-size:.85rem">O seguí un borrador</b></div><div class="cp-borr">${borr.slice(0, 6).map(b =>
+      `<a href="?borrador=${esc(b.id)}"><span><b>${esc(b.nombre)}</b> <span class="text-muted">· ${b.duplica ? 'duplicado de ' + esc(b.duplica) + ' · ' : ''}paso ${b.paso} de 9</span></span><span class="text-muted">${esc((b.actualizado || '').slice(0, 10))}</span></a>`).join('')}</div>` : ''}`;
+}
+function desdeCero() { B = nuevoB(); MODO = 'flujo'; pintar(); }
+
+let DUP_LISTA = [], DUP_SEL = null, DUP_Q = '', DUP_MOT = null, DUP_UNI = 2, DUP_TOTAL = 0;
+async function elegirDup() {
+  MODO = 'elegir'; $('pasos').innerHTML = ''; $('dup-banner').innerHTML = '';
+  $('paso').innerHTML = `<h2>Duplicar publicación</h2>
+    <div class="sub">Se copian título, categoría, ficha técnica, fotos, descripción, precio, tipo de publicación, envío, stock y garantía.
+      No se copian ventas, preguntas, opiniones ni reputación: la nueva empieza de cero. La original no se modifica.</div>
+    <div class="input-group mb-2"><input class="form-control" id="dq" placeholder="Buscá por título o número (MLA…)" value="${esc(DUP_Q)}" onkeydown="if(event.key==='Enter')buscarDup()">
+      <button class="btn btn-outline-secondary" onclick="buscarDup()"><i class="bi bi-search"></i> Buscar</button></div>
+    <div id="dup-lista"></div><div id="dup-motivo"></div>
+    <div class="cp-pie"><button class="btn btn-outline-secondary" onclick="inicio()"><i class="bi bi-arrow-left"></i> Volver</button><span></span></div>`;
+  await buscarDup();
+}
+async function buscarDup() {
+  DUP_Q = $('dq').value.trim(); DUP_SEL = null; $('dup-motivo').innerHTML = '';
+  $('dup-lista').innerHTML = '<div class="text-muted small"><span class="spinner-border spinner-border-sm"></span> Leyendo tus publicaciones y sus ventas… la primera vez tarda unos segundos.</div>';
+  try {
+    const r = await api('/crear-publicacion/api/duplicar/lista?q=' + encodeURIComponent(DUP_Q));
+    DUP_LISTA = r.publicaciones; DUP_TOTAL = r.total; pintarDup();
+    if (DUP_LISTA.length === 1 && DUP_Q) selDup(0);
+  } catch (e) { $('dup-lista').innerHTML = `<div class="cp-aviso rojo">${esc(e.message)}</div>`; }
+}
+function pintarDup() {
+  if (!DUP_LISTA.length) { $('dup-lista').innerHTML = '<div class="cp-aviso gris">Ninguna publicación coincide con la búsqueda.</div>'; return; }
+  $('dup-lista').innerHTML = `<div class="cp-dup-lista">${DUP_LISTA.map((p, i) => `<div class="cp-op ${DUP_SEL && DUP_SEL.id === p.id ? 'on' : ''}" onclick="selDup(${i})">
+      ${p.foto ? `<img src="${esc(p.foto)}" class="cp-dup-img" alt="">` : '<div class="cp-dup-img"></div>'}
+      <div style="flex:1;min-width:0"><div class="t text-truncate">${esc(p.titulo)}</div>
+        <div class="d">${esc(p.id)} · <b>${plata(p.precio)}</b> · ${p.ventas_30d} ${p.ventas_30d === 1 ? 'venta' : 'ventas'} en 30 días · stock ${p.stock ?? '—'}${p.premium ? ' · Premium' : ''}</div></div>
+      <div class="d-flex flex-column gap-1 align-items-end">${p.estado === 'active' ? '<span class="cp-chip verde">Activa</span>' : '<span class="cp-chip gris">Pausada</span>'}${p.catalogo ? '<span class="cp-chip amar">Catálogo</span>' : ''}</div></div>`).join('')}</div>
+    ${!DUP_Q && DUP_TOTAL > DUP_LISTA.length ? `<div class="small text-muted mt-1">Se muestran ${DUP_LISTA.length} de ${DUP_TOTAL}, las más vendidas primero. Buscá para encontrar otras.</div>` : ''}`;
+}
+function selDup(i) { DUP_SEL = DUP_LISTA[i]; pintarDup(); pintarMotivo(); $('dup-motivo').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+function pintarMotivo() {
+  const p = DUP_SEL;
+  $('dup-motivo').innerHTML = `<div class="cp-card mt-3" style="background:var(--app-surface-2)">
+    <b>¿Para qué la duplicás?</b><div class="small text-muted mb-2">Ayuda a la IA a proponer qué cambiar y a la Calculadora a recalcular el precio.</div>
+    ${p.catalogo ? '<div class="cp-aviso amar">Es de catálogo: la copia se publica con página propia, fuera de la ficha de catálogo.</div>' : ''}
+    ${Object.entries(MOTIVOS).map(([k, t]) => `<label class="cp-op ${DUP_MOT === k ? 'on' : ''}"><input type="radio" class="form-check-input mt-1" name="mot" ${DUP_MOT === k ? 'checked' : ''} onchange="DUP_MOT='${k}';pintarMotivo()"><div class="t">${esc(t)}</div></label>`).join('')}
+    ${DUP_MOT === 'pack' ? `<div class="d-flex gap-2 align-items-center mt-2"><label class="form-label m-0">Unidades por pack</label>
+      <input type="number" min="2" max="50" class="form-control" style="width:90px" value="${DUP_UNI}" onchange="DUP_UNI=Math.max(2,Math.round(+this.value)||2);this.value=DUP_UNI"></div>` : ''}
+    <div class="d-flex justify-content-end mt-2"><button class="btn btn-primary" id="btn-dup" ${DUP_MOT ? '' : 'disabled'} onclick="duplicar()"><i class="bi bi-copy"></i> Duplicar ${esc(p.id)}</button></div></div>`;
+}
+async function duplicar() {
+  err(''); const btn = $('btn-dup'); btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Copiando…';
+  try {
+    const r = await api('/crear-publicacion/api/duplicar/copiar?item_id=' + encodeURIComponent(DUP_SEL.id) + '&motivo=' + DUP_MOT);
+    B = { ...nuevoB(), ...r.borrador, vendedor_up: r.vendedor_up, avisos_dup: r.avisos };
+    B.duplicado = { ...B.duplicado, motivo: DUP_MOT, unidades: DUP_MOT === 'pack' ? DUP_UNI : 1 };
+    aplicarMotivo();
+    ATTRS = null; CALC = null; CATS = null; CATALOGO = null; CAT_Q = '';
+    MODO = 'flujo'; CAMBIOS = true; pintar(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  } catch (e) { err(e.message); btn.disabled = false; btn.innerHTML = `<i class="bi bi-copy"></i> Duplicar ${esc(DUP_SEL.id)}`; }
+}
+function aplicarMotivo() {
+  const d = B.duplicado, o = B.origen;
+  if (d.motivo === 'pack') {
+    const u = +d.unidades || 2;
+    if (+d.costo_unitario > 0) B.producto.costo = String(Math.round(+d.costo_unitario * u));
+    B.stock = Math.max(1, Math.floor((+o.stock || 1) / u));
+    B.atributos.UNITS_PER_PACK = String(u);
+  }
+  if (d.motivo === 'tipo') B.modalidad = ['0', '4'].includes(String(o.modalidad)) ? '6' : '0';
+  B.margen = null;
+}
+function costoPack(v) {
+  const u = +B.duplicado.unidades || 2;
+  B.duplicado.costo_unitario = v; B.producto.costo = +v > 0 ? String(Math.round(+v * u)) : ''; B.margen = null; marcar();
+  $('cp-pack').textContent = +v > 0 ? `Costo del pack: ${u} × ${plata(+v)} = ${plata(+v * u)}` : '';
+}
+let IA_DUP = false;
+async function adaptarIA() {
+  err(''); IA_DUP = true; pintar();
+  try {
+    const r = (await post('/crear-publicacion/api/duplicar/ia', B)).ia;
+    B.ia = { titulos: r.titulos, titulo_recomendado: '', motivo: '', descripcion: r.descripcion, ficha: [], cambios: r.cambios };
+    const n = x => norm(x).replace(/\s+/g, ' ');
+    const cabe = r.titulos.find(t => t.titulo.length <= TITULO_MAX);
+    if (n(B.titulo) === n(B.origen.titulo) && cabe) { B.titulo = cabe.titulo; B.titulo_de_ia = true; }
+    if (n(B.descripcion) === n(B.origen.descripcion) && r.descripcion) B.descripcion = r.descripcion;
+    marcar();
+  } catch (e) { err(e.message); }
+  IA_DUP = false; pintar();
+}
 
 // ── 1. Producto ──────────────────────────────────────────────────────────────
 function paso1() {
   const p = B.producto;
-  const borr = BORRADORES.filter(b => !b.publicada && b.id !== B.id);
+  const pack = B.origen && B.duplicado.motivo === 'pack';
   $('paso').innerHTML = `
-    ${borr.length && !B.id ? `<div class="mb-2"><b style="font-size:.85rem">Seguir un borrador</b></div><div class="cp-borr">${borr.slice(0, 5).map(b =>
-      `<a href="?borrador=${esc(b.id)}"><span><b>${esc(b.nombre)}</b> <span class="text-muted">· paso ${b.paso} de 9</span></span><span class="text-muted">${esc((b.actualizado || '').slice(0, 10))}</span></a>`).join('')}</div>` : ''}
     <h2>1. Producto</h2><div class="sub">Lo básico. El costo se usa para que el precio nunca deje menos de 35 % de margen.</div>
     <div class="row g-3">
       <div class="col-12"><label class="form-label">Nombre del producto *</label>
@@ -209,9 +357,13 @@ function paso1() {
         <input class="form-control" value="${esc(p.marca)}" oninput="B.producto.marca=this.value;marcar()"></div>
       <div class="col-sm-6"><label class="form-label">Modelo</label>
         <input class="form-control" value="${esc(p.modelo)}" oninput="B.producto.modelo=this.value;marcar()"></div>
-      <div class="col-sm-6"><label class="form-label">Costo por unidad (con IVA, puesto en tu depósito) *</label>
+      ${pack ? `<div class="col-sm-6"><label class="form-label">Costo de UNA unidad (con IVA, puesto en tu depósito) *</label>
         <div class="input-group"><span class="input-group-text">$</span>
-        <input class="form-control" type="number" min="0" step="1" value="${esc(p.costo)}" oninput="B.producto.costo=this.value;B.margen=null;marcar()"></div></div>
+        <input class="form-control" type="number" min="0" step="1" value="${esc(B.duplicado.costo_unitario)}" oninput="costoPack(this.value)"></div>
+        <div class="small mt-1" id="cp-pack">${+B.duplicado.costo_unitario > 0 ? `Costo del pack: ${B.duplicado.unidades} × ${plata(+B.duplicado.costo_unitario)} = ${plata(+B.duplicado.costo_unitario * B.duplicado.unidades)}` : ''}</div></div>`
+      : `<div class="col-sm-6"><label class="form-label">Costo por unidad (con IVA, puesto en tu depósito) *</label>
+        <div class="input-group"><span class="input-group-text">$</span>
+        <input class="form-control" type="number" min="0" step="1" value="${esc(p.costo)}" oninput="B.producto.costo=this.value;B.margen=null;marcar()"></div></div>`}
       <div class="col-sm-6"><label class="form-label">Condición</label>
         <select class="form-select" onchange="B.condicion=this.value;marcar()">
           ${Object.entries(COND).map(([v, t]) => `<option value="${v}" ${B.condicion === v ? 'selected' : ''}>${t}</option>`).join('')}
@@ -223,6 +375,7 @@ function paso1() {
 let CATS = null, CAT_Q = '';
 function textoProducto() { const p = B.producto; return [p.nombre, p.marca, p.modelo].filter(Boolean).join(' '); }
 async function paso2() {
+  if (mismaUP()) { $('paso').innerHTML = `<h2>2. Categoría</h2><div class="cp-aviso gris">${esc(B.categoria.nombre)} <span class="text-muted">(${esc(B.categoria.id)})</span>: es la del producto, no se cambia.</div>${pie()}`; return; }
   const q = CAT_Q || textoProducto();
   $('paso').innerHTML = `<h2>2. Categoría</h2><div class="sub">Sugerida por Mercado Libre a partir del producto. Si no es la correcta, buscá otra.</div>
     <div class="input-group mb-3"><input class="form-control" id="cat-q" value="${esc(q)}" onkeydown="if(event.key==='Enter')buscarCat()">
@@ -284,6 +437,12 @@ async function elegirCatalogo(id, nombre) {
 
 // ── 3. Título (IA) ───────────────────────────────────────────────────────────
 function botonIA() {
+  if (B.origen) {
+    if (IA_DUP) return '<div class="cp-aviso gris"><span class="spinner-border spinner-border-sm"></span> La IA está armando la propuesta según el motivo…</div>';
+    return `<button class="btn btn-primary" onclick="adaptarIA()"><i class="bi bi-stars"></i> ${B.ia ? 'Volver a proponer' : 'Proponer título y descripción con IA'}</button>
+      <span class="small text-muted ms-1">según el motivo del duplicado · menos de US$ 0,01</span>
+      ${B.ia && (B.ia.cambios || []).length ? `<div class="cp-aviso gris mt-2"><b>La IA sugiere cambiar también:</b><ul class="mb-0">${B.ia.cambios.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>` : ''}`;
+  }
   if (IA_POLL) return `<div class="cp-aviso gris"><span class="spinner-border spinner-border-sm"></span> <span id="ia-txt">Generando con IA… suele tardar 2 a 4 minutos. Podés seguir con otros pasos.</span></div>`;
   return `<button class="btn btn-primary" onclick="pedirIA()"><i class="bi bi-stars"></i> ${B.ia ? 'Volver a generar' : 'Generar con IA'}</button>`;
 }
@@ -327,6 +486,7 @@ function opcionesTitulo() {
   return out.slice(0, 5);
 }
 function paso3() {
+  if (mismaUP()) { $('paso').innerHTML = `<h2>3. Título</h2><div class="cp-aviso gris"><b>${esc(B.titulo)}</b><br>Es el del producto: en otro tipo de publicación ML usa el mismo.</div>${pie()}`; return; }
   const ops = opcionesTitulo();
   $('paso').innerHTML = `<h2>3. Título</h2><div class="sub">La IA propone opciones con las palabras que más busca la gente. Elegí una y ajustala si querés (máximo ${TITULO_MAX} caracteres).</div>
     <div class="mb-3">${botonIA()}</div>
@@ -337,6 +497,7 @@ function paso3() {
     <label class="form-label mt-2">Título final</label>
     <input class="form-control" value="${esc(B.titulo)}" oninput="B.titulo=this.value;B.titulo_de_ia=opcionesTitulo().some(o=>o.titulo===this.value);marcar();$('t-cont').textContent=this.value.length+' / ${TITULO_MAX}';$('t-cont').classList.toggle('text-danger',this.value.length>${TITULO_MAX})">
     <div class="cp-cont ${B.titulo.length > TITULO_MAX ? 'text-danger' : ''}" id="t-cont">${B.titulo.length} / ${TITULO_MAX}</div>
+    ${B.origen ? orig(esc(B.origen.titulo)) : ''}
     ${pie()}`;
 }
 
@@ -350,6 +511,12 @@ async function cargarAttrs() {
   if (p.modelo && ATTRS.some(a => a.id === 'MODEL') && !B.atributos.MODEL) B.atributos.MODEL = p.modelo;
 }
 async function paso4() {
+  if (mismaUP()) {
+    const v = Object.entries(B.atributos).slice(0, 30);
+    $('paso').innerHTML = `<h2>4. Ficha técnica</h2><div class="cp-aviso gris">Es la del producto: en otro tipo de publicación ML usa la misma.</div>
+      <table class="cp-tabla">${v.map(([k, x]) => `<tr><td class="text-muted">${esc(k)}</td><td>${esc(x)}</td></tr>`).join('')}</table>${pie()}`;
+    return;
+  }
   if (!ATTRS) {
     $('paso').innerHTML = `<h2>4. Ficha técnica</h2><div class="text-muted small"><span class="spinner-border spinner-border-sm"></span> Leyendo los atributos de la categoría…</div>`;
     try {
@@ -360,7 +527,7 @@ async function paso4() {
 }
 let VER_TODOS = false;
 function pintarFicha() {
-  const f = ficha(), ia = new Set(B.ia_attrs || []);
+  const f = ficha(), ia = new Set(B.ia_attrs || []), D = difs();
   const visibles = ATTRS.filter(a => VER_TODOS || a.requerido || a.condicional || a.importante || String(B.atributos[a.id] ?? '').trim());
   const campo = a => {
     const v = B.atributos[a.id] ?? '';
@@ -376,7 +543,7 @@ function pintarFicha() {
   $('paso').innerHTML = `<h2>4. Ficha técnica</h2><div class="sub">Primero los obligatorios. Una ficha completa ayuda a aparecer en los filtros de búsqueda.</div>
     ${!B.ia ? `<div class="mb-2">${botonIA()}</div>` : ''}
     <div id="ficha-res"></div>
-    ${visibles.map(a => `<div class="cp-attr"><label>${esc(a.nombre)}${a.requerido ? '<span class="tag req">Obligatorio</span>' : a.condicional || a.importante ? '<span class="tag imp">Importante</span>' : ''}${ia.has(a.id) ? '<span class="tag ia">IA</span>' : ''}</label>${campo(a)}</div>`).join('')}
+    ${visibles.map(a => `<div class="cp-attr"><label>${esc(a.nombre)}${a.requerido ? '<span class="tag req">Obligatorio</span>' : a.condicional || a.importante ? '<span class="tag imp">Importante</span>' : ''}${ia.has(a.id) ? '<span class="tag ia">IA</span>' : ''}${D && D.attrs.has(a.id) ? `<span class="tag cambio" title="Original: ${esc((B.origen.atributos || {})[a.id] || 'vacío')}">Cambió</span>` : ''}</label>${campo(a)}</div>`).join('')}
     <button class="btn btn-link btn-sm px-0 mt-2" onclick="VER_TODOS=!VER_TODOS;pintarFicha()">${VER_TODOS ? 'Ver solo los importantes' : `Ver todos los atributos (${ATTRS.length})`}</button>
     ${pie()}`;
   refrescarFicha();
@@ -391,6 +558,8 @@ function refrescarFicha() {
 // ── 5. Fotos ─────────────────────────────────────────────────────────────────
 let SUBIENDO = 0;
 function paso5() {
+  if (mismaUP()) { $('paso').innerHTML = `<h2>5. Fotos</h2><div class="cp-aviso gris">Son las del producto: en otro tipo de publicación ML usa las mismas.</div>
+    <div class="cp-fotos">${B.fotos.map(f => `<div class="cp-foto"><img src="${esc(f.mini || f.url)}"></div>`).join('')}</div>${pie()}`; return; }
   const fotos = B.fotos, pri = fotos[0];
   const chicas = fotos.filter(f => f.lado && f.lado < LADO_MIN).length;
   const fondo = !pri ? null : pri.diagnostico && pri.diagnostico.ok !== null ? pri.diagnostico.fondo_blanco : pri.fondo_blanco_local;
@@ -403,10 +572,11 @@ function paso5() {
       ${chk(fotos.length ? !chicas : null, `Todas de ${LADO_MIN} px o más${chicas ? ` (${chicas} más chica${chicas > 1 ? 's' : ''})` : ''}`)}
       ${chk(fotos.length ? true : null, 'JPG o PNG, hasta 10 MB')}
     </ul>
+    ${B.origen ? `<div class="small text-muted mb-2">Las fotos de la original se reutilizan tal cual (no se bajan ni se vuelven a subir). Las que agregues se marcan como "Nueva".${B.duplicado.motivo === 'variante' ? ' Para otra variante, cambiá la principal por una que la muestre.' : ''}</div>` : ''}
     ${probs.length ? `<div class="cp-aviso amar"><b>ML marcó la foto principal:</b> ${probs.map(esc).join(' · ')}</div>` : ''}
     ${B.ia && B.ia.fotos ? `<details class="mb-3"><summary class="small">Fotos que recomienda la IA</summary><div class="small mt-1" style="white-space:pre-wrap">${esc(typeof B.ia.fotos === 'string' ? B.ia.fotos : JSON.stringify(B.ia.fotos, null, 1))}</div></details>` : ''}
     <div class="cp-fotos mb-2">
-      ${fotos.map((f, i) => `<div class="cp-foto"><img src="${esc(f.mini || f.url)}">${i === 0 ? '<span class="pri">Principal</span>' : ''}
+      ${fotos.map((f, i) => `<div class="cp-foto"><img src="${esc(f.mini || f.url)}">${i === 0 ? '<span class="pri">Principal</span>' : ''}${B.origen && !f.reutilizada ? '<span class="nueva">Nueva</span>' : ''}
         ${f.lado ? `<span class="lado" style="${f.lado < LADO_MIN ? 'background:#b91c1c' : ''}">${f.lado}px</span>` : ''}
         <div class="b"><button title="Mover antes" onclick="moverFoto(${i},-1)" ${i ? '' : 'disabled'}>◀</button>
         ${i ? `<button title="Hacer principal" onclick="moverFoto(${i},-${i})">★</button>` : '<span></span>'}
@@ -465,9 +635,11 @@ async function revisarPrincipal() {
 // ── 6. Descripción ───────────────────────────────────────────────────────────
 function paso6() {
   $('paso').innerHTML = `<h2>6. Descripción</h2><div class="sub">Borrador de la IA, editable. Solo texto (ML no acepta HTML ni links). Respondé lo que la gente pregunta antes de comprar.</div>
-    ${!B.ia ? `<div class="mb-2">${botonIA()}</div>` : ''}
+    ${!B.ia || B.origen ? `<div class="mb-2">${botonIA()}</div>` : ''}
+    ${B.descripcion.includes('⚠️ completar') ? '<div class="cp-aviso amar">Completá lo marcado con ⚠️ antes de publicar.</div>' : ''}
     <textarea class="form-control" rows="16" oninput="B.descripcion=this.value;marcar();$('d-cont').textContent=this.value.trim().length+' caracteres'+(this.value.trim().length<${DESC_MIN}?' (recomendado: ${DESC_MIN} o más)':'')">${esc(B.descripcion)}</textarea>
     <div class="cp-cont" id="d-cont">${B.descripcion.trim().length} caracteres${B.descripcion.trim().length < DESC_MIN ? ` (recomendado: ${DESC_MIN} o más)` : ''}</div>
+    ${B.origen ? `<div class="cp-orig">${difs()[6] ? '<span class="tag cambio ms-0">Cambió</span> respecto de la original.' : 'Igual a la original.'}</div>` : ''}
     ${pie()}`;
 }
 
@@ -482,7 +654,8 @@ function paso7() {
       ${[['peso', 'Peso (g)'], ['largo', 'Largo (cm)'], ['ancho', 'Ancho (cm)'], ['alto', 'Alto (cm)']].map(([k, t]) =>
         `<div class="col-6 col-sm-2"><label class="form-label">${t}</label><input class="form-control" type="number" min="1" value="${esc(pk[k])}" onchange="B.paquete['${k}']=this.value;B.margen=null;marcar();calcular()"></div>`).join('')}
     </div>
-    <div class="small text-muted mb-2">Peso y medidas del paquete armado: ML los usa para cobrar el envío.</div>
+    <div class="small text-muted mb-2">Peso y medidas del paquete armado: ML los usa para cobrar el envío.${B.origen && B.duplicado.motivo === 'pack' ? ' <b>Es un pack: revisá peso y medidas del paquete con todas las unidades.</b>' : ''}</div>
+    ${B.origen ? orig(`${plata(+B.origen.precio)} · ${esc(nomMod(B.origen.modalidad))}${B.duplicado.motivo === 'pack' ? ` · costo usado acá: ${plata(+B.producto.costo)} (${B.duplicado.unidades} unidades)` : ''}`) : ''}
     <div id="precio-cuerpo"></div>${pie()}`;
   calcular();
 }
@@ -589,9 +762,10 @@ function paso8() {
       <div class="col-sm-4"><label class="form-label">Garantía</label>
         <select class="form-select" onchange="B.garantia=this.value;marcar();paso8()">${GARANTIAS.map(g => `<option ${B.garantia === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></div>
       ${B.garantia !== 'Sin garantía' ? `<div class="col-sm-4"><label class="form-label">Tiempo</label>
-        <select class="form-select" onchange="B.garantia_tiempo=this.value;marcar()">${['30 días', '90 días', '6 meses', '12 meses'].map(t => `<option ${B.garantia_tiempo === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>` : ''}
+        <select class="form-select" onchange="B.garantia_tiempo=this.value;marcar()">${[...new Set(['30 días', '90 días', '6 meses', '12 meses', B.garantia_tiempo])].map(t => `<option ${B.garantia_tiempo === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>` : ''}
     </div>
     ${B.condicion === 'refurbished' && B.garantia === 'Sin garantía' ? '<div class="cp-aviso rojo">ML exige al menos 90 días de garantía para reacondicionados.</div>' : ''}
+    ${B.origen ? orig(`${B.origen.envio_gratis ? 'envío gratis' : 'envío a cargo del comprador'} · stock ${esc(B.origen.stock)} · ${esc(B.origen.garantia)}${B.origen.garantia !== 'Sin garantía' ? ' ' + esc(B.origen.garantia_tiempo) : ''}`) : ''}
     ${pie()}`;
 }
 
@@ -609,7 +783,23 @@ async function margenEnvio() {
 }
 
 // ── 9. Revisión ──────────────────────────────────────────────────────────────
-let PUNTAJE = null;
+let PUNTAJE = null, PARECIDO = null;
+function tablaCambios() {
+  const D = difs(), o = B.origen;
+  const filas = [
+    [3, 'Título', o.titulo, B.titulo], [2, 'Categoría', o.categoria, (B.categoria || {}).id],
+    [4, 'Ficha técnica', '', D.attrs.size ? [...D.attrs].slice(0, 6).map(k => `${k}: ${(o.atributos || {})[k] || '—'} → ${B.atributos[k] || '—'}`).join(' · ') : ''],
+    [5, 'Fotos', `${(o.fotos || []).length} fotos`, `${B.fotos.length} fotos (${B.fotos.filter(f => !f.reutilizada).length} nuevas)`],
+    [6, 'Descripción', '', D[6] ? 'reescrita' : ''],
+    [7, 'Precio y tipo', `${plata(+o.precio)} · ${nomMod(o.modalidad)}`, `${plata(+B.precio)} · ${nomMod(B.modalidad)}`],
+    [8, 'Envío, stock y garantía', `${o.envio_gratis ? 'gratis' : 'comprador'} · ${o.stock} · ${o.garantia}`, `${B.envio_gratis ? 'gratis' : 'comprador'} · ${B.stock} · ${B.garantia}`],
+  ];
+  const cambia = filas.filter(f => D[f[0]]);
+  return `<div class="cp-card mb-3"><b>Qué cambia respecto de la original (${esc(o.item_id)})</b>
+    ${cambia.length ? `<table class="cp-tabla mt-1">${cambia.map(([n, t, a, b]) => `<tr><td><a href="#" onclick="ir(${n});return false">${t}</a></td><td class="text-start ps-3">${a ? `<span class="text-muted">${esc(a)}</span> → ` : ''}<b>${esc(b)}</b></td></tr>`).join('')}</table>`
+      : '<div class="small text-muted">Nada todavía: es igual a la original.</div>'}
+    <div class="small text-muted mt-1">${mismaUP() ? 'Se crea como otro tipo de publicación del mismo producto.' : 'Se crea como una publicación nueva.'} La original (${esc(o.item_id)}) no se modifica.</div></div>`;
+}
 async function paso9() {
   $('paso').innerHTML = '<h2>9. Revisión</h2><div class="text-muted small"><span class="spinner-border spinner-border-sm"></span> Revisando…</div>';
   try {
@@ -634,6 +824,8 @@ async function paso9() {
       </div>
     </div>
     ${B.descripcion ? `<details class="mb-3"><summary class="small fw-bold">Descripción</summary><div class="small mt-1" style="white-space:pre-wrap">${esc(B.descripcion)}</div></details>` : ''}
+    ${B.origen ? tablaCambios() : ''}
+    <div id="parecido"></div>
     <div id="puntaje" class="cp-card mb-3" style="background:var(--app-surface-2)"><span class="spinner-border spinner-border-sm"></span> Calculando puntaje…</div>
     ${pend.length ? `<div class="cp-aviso rojo"><b>Antes de publicar:</b><ul class="mb-0">${pend.map(([n, t]) => `<li><a href="#" onclick="ir(${n});return false">Paso ${n}</a>: ${esc(t)}</li>`).join('')}</ul></div>` : ''}
     <div id="publicado"></div>
@@ -642,7 +834,9 @@ async function paso9() {
   try {
     const attrsMin = (ATTRS || []).map(({ id, nombre, requerido, condicional, importante }) => ({ id, nombre, requerido, condicional, importante }));
     const fotos = B.fotos.map((f, i) => ({ id: f.id, lado: f.lado, fondo_blanco: i === 0 ? (f.diagnostico && f.diagnostico.ok !== null ? f.diagnostico.fondo_blanco : f.fondo_blanco_local) : undefined }));
-    const r = await post('/crear-publicacion/api/puntaje', { ...B, fotos, _atributos: attrsMin });
+    const r = await post('/crear-publicacion/api/puntaje', { ...B, fotos: B.origen ? B.fotos.map((f, i) => ({ ...f, ...fotos[i] })) : fotos, _atributos: attrsMin });
+    PARECIDO = r.parecido && r.parecido.texto ? r.parecido : null;
+    $('parecido').innerHTML = PARECIDO ? `<div class="cp-aviso ${PARECIDO.identica ? 'rojo' : 'amar'}"><b>${esc(PARECIDO.texto)}</b>${PARECIDO.iguales.length ? `<div class="small mt-1">Igual a la original: ${esc(PARECIDO.iguales.join(', '))}.</div>` : ''}</div>` : '';
     const col = r.puntaje >= 80 ? 'text-success' : r.puntaje >= 60 ? 'text-warning' : 'text-danger';
     $('puntaje').innerHTML = `<div class="d-flex gap-3 align-items-center flex-wrap"><div><div class="cp-puntaje ${col}">${r.puntaje}</div><div class="small text-muted">de 100</div></div>
       <div style="flex:1;min-width:220px">${r.faltan.length ? `<b class="small">Para subir el puntaje:</b><ul class="small mb-0">${r.faltan.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : '<b class="text-success">Está todo lo que pide una buena publicación.</b>'}</div></div>`;
@@ -652,7 +846,8 @@ function pedirPublicar() {
   if (B.publicada) return err('Esta ya se publicó: ' + B.publicada.item_id + '. Empezá una nueva.');
   confirmar('¿Publicar en Mercado Libre?', `<p class="mb-2"><b>${esc(B.titulo)}</b></p>
     <ul class="mb-2"><li>Precio: <b>${plata(+B.precio)}</b> · margen ${pct(B.margen * 100)}</li><li>${B.fotos.length} fotos · stock ${esc(B.stock)}</li>
-    <li>Cuenta: <b>${esc(ALIAS)}</b></li></ul>
+    <li>Cuenta: <b>${esc(ALIAS)}</b></li>${B.origen ? `<li>Duplicado de ${esc(B.origen.item_id)}, que no se modifica</li>` : ''}</ul>
+    ${PARECIDO ? `<div class="cp-aviso ${PARECIDO.identica ? 'rojo' : 'amar'}">${esc(PARECIDO.texto)}</div>` : ''}
     <p class="small text-muted mb-0">Se publica activa. Antes de crearla, el sistema vuelve a verificar con ML que el margen sea de 35 % o más.</p>`, publicar, 'Publicar');
 }
 async function publicar() {
@@ -690,8 +885,10 @@ const RENDER = { 1: paso1, 2: paso2, 3: paso3, 4: paso4, 5: paso5, 6: paso6, 7: 
       B = { ...B, ...r.borrador }; B.margen = null;
       if (B.ia_trabajo) { IA_POLL = B.ia_trabajo; seguirIA(); }
     } catch (e) { err(e.message); }
-  }
-  pintar();
+    MODO = 'flujo'; pintar();
+  } else if (DUPLICAR) {
+    DUP_Q = DUPLICAR; await elegirDup();
+  } else inicio();
 })();
 </script>
 {% endif %}

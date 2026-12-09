@@ -15,11 +15,17 @@ protege como al resto.
   /crear-publicacion/api/borrador      POST    guarda el borrador
   /crear-publicacion/api/borrador/<id>  GET / DELETE
   /crear-publicacion/api/publicar      POST    publica en ML (la pantalla ya pidió confirmación)
+  /crear-publicacion/api/duplicar/lista        publicaciones propias para duplicar (?q= título o MLA)
+  /crear-publicacion/api/duplicar/copiar       copia una publicación al borrador (solo lee la original)
+  /crear-publicacion/api/duplicar/ia   POST    título y descripción nuevos según el motivo (Haiku, centavos)
+
+  ?duplicar=<MLA…> abre el alta con esa publicación ya elegida para duplicar.
 """
 from flask import Blueprint, jsonify, redirect, render_template, request
 
 from core.ml_client import MLApiError
 from modules import crear_publicacion as cp
+from modules import duplicar_publicacion as dp
 from web.calculadora_routes import ESCALONES
 
 bp = Blueprint('crear_publicacion', __name__)
@@ -101,14 +107,15 @@ def pantalla(alias=None):
     cuentas = _aliases()
     if not cuentas:
         return render_template('crear_publicacion.html', cuentas=[], alias='', modalidades=[], garantias=cp.GARANTIAS,
-                               costo_ia=cp.COSTO_IA_USD, borradores=[])
+                               costo_ia=cp.COSTO_IA_USD, borradores=[], duplicar='', motivos=list(dp.MOTIVOS.items()))
     if alias not in cuentas:
         q = request.query_string.decode()
         return redirect(f'/crear-publicacion/{cuentas[0]}' + (f'?{q}' if q else ''))
     return render_template('crear_publicacion.html', cuentas=cuentas, alias=alias,
                            modalidades=[(k, n) for k, n, _, _ in ESCALONES], garantias=cp.GARANTIAS,
                            costo_ia=cp.COSTO_IA_USD, borradores=cp.lista_borradores(alias),
-                           borrador_id=request.args.get('borrador', ''))
+                           borrador_id=request.args.get('borrador', ''),
+                           duplicar=(request.args.get('duplicar') or '').strip().upper(), motivos=list(dp.MOTIVOS.items()))
 
 
 @bp.route('/crear-publicacion/api/categorias')
@@ -201,7 +208,8 @@ def api_margen():
 @bp.route('/crear-publicacion/api/puntaje', methods=['POST'])
 def api_puntaje():
     b = request.get_json(silent=True) or {}
-    return jsonify({'ok': True, **cp.puntaje(b, b.get('_atributos') or [])})
+    return jsonify({'ok': True, **cp.puntaje(b, b.get('_atributos') or []),
+                    'parecido': dp.parecido(b), 'diferencias': dp.diferencias(b)})
 
 
 @bp.route('/crear-publicacion/api/borrador', methods=['POST'])
@@ -233,12 +241,50 @@ def api_publicar():
         cat = (b.get('categoria') or {}).get('id')
         if not cat:
             raise cp.NoSePuede('Falta la categoría.')
-        attrs = cp.atributos_categoria(c, cat)        # se vuelven a leer: no se confía en la pantalla
         m, _ = _margen(a, b)                          # margen recalculado acá, con cargos reales de ML
         _, lt, tag = _modalidad(b.get('modalidad'))
-        r = cp.publicar(c, a, b, attrs, lt, tag, m)
+        if b.get('origen'):                           # duplicado: la original solo se lee
+            up = cp.es_vendedor_up(c)
+            errores = dp.validar_duplicado(b, up)
+            if errores:
+                raise cp.NoSePuede(' '.join(errores))
+            if dp.misma_up(b, up):
+                r = dp.publicar_condicion(c, a, b, lt, tag, m)
+            else:
+                if b['duplicado']['motivo'] == 'variante' and b['origen'].get('family_name'):
+                    b['family_name'] = b['origen']['family_name']   # ML la agrupa con la original
+                r = cp.publicar(c, a, b, cp.atributos_categoria(c, cat), lt, tag, m, up)
+        else:
+            attrs = cp.atributos_categoria(c, cat)    # se vuelven a leer: no se confía en la pantalla
+            r = cp.publicar(c, a, b, attrs, lt, tag, m)
         b2 = {k: v for k, v in b.items() if k not in ('alias', '_atributos')}
         b2['publicada'] = {'item_id': r['item_id'], 'permalink': r.get('permalink')}
         cp.guardar_borrador(a, b2)
         return {'publicacion': r}
     return _con_cuenta(fn)
+
+
+@bp.route('/crear-publicacion/api/duplicar/lista')
+def api_duplicar_lista():
+    def fn(a):
+        filas = dp.listar(_client(a), a, refrescar=request.args.get('refrescar') == '1')
+        return {'publicaciones': dp.buscar(filas, request.args.get('q', ''))[:60], 'total': len(filas)}
+    return _con_cuenta(fn)
+
+
+@bp.route('/crear-publicacion/api/duplicar/copiar')
+def api_duplicar_copiar():
+    iid = (request.args.get('item_id') or '').strip().upper().replace('-', '')
+    def fn(a):
+        c = _client(a)
+        return {**dp.copiar(c, a, iid, request.args.get('motivo')), 'vendedor_up': cp.es_vendedor_up(c)}
+    return _con_cuenta(fn)
+
+
+@bp.route('/crear-publicacion/api/duplicar/ia', methods=['POST'])
+def api_duplicar_ia():
+    import sys
+    b = request.get_json(silent=True) or {}
+    app_mod = sys.modules.get('app') or sys.modules['web.app']
+    tokens = lambda m, i, o: app_mod._log_token_usage('Crear publicación — duplicar con IA', m, i, o)
+    return _con_cuenta(lambda a: {'ia': dp.adaptar_ia(b, tokens)})
