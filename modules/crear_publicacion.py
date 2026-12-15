@@ -16,6 +16,7 @@ Los borradores se guardan por cuenta en db_storage.
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 import unicodedata
@@ -37,7 +38,7 @@ TITULO_MAX = 60
 DESCRIPCION_MIN = 500
 GARANTIAS = ('Garantía del vendedor', 'Garantía de fábrica', 'Sin garantía')
 
-_trabajos: dict = {}         # id -> {'estado', 'resultado', 'error', 'inicio'}
+IA_MAX_SEG = 12 * 60         # una corrida tarda 2 a 4 minutos; más que esto es que se cortó
 
 
 def _safe(alias):
@@ -192,9 +193,18 @@ def mapear_ficha_ia(attrs: list[dict], ficha_ia: list[dict]) -> dict:
 
 # ── IA (motor de Optimizar con IA) ───────────────────────────────────────────
 
+def _ruta_trabajo(tid: str) -> str:
+    # Absoluta: db_storage usa la ruta como clave.
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'jobs', f'crear_ia_{tid}.json')
+
+
 def lanzar_ia(client, idea: str, precio_esperado: float = 0, competidores: list | None = None) -> str:
-    tid = uuid.uuid4().hex[:12]
-    _trabajos[tid] = {'estado': 'corriendo', 'inicio': time.time()}
+    """Corre el motor en un hilo. El estado se guarda en la base y no en memoria:
+    Render corre más de una copia del servidor y la consulta puede caer en otra
+    distinta de la que lo lanzó (pasaba "Esa corrida ya no existe")."""
+    tid = uuid.uuid4().hex
+    trabajo = {'estado': 'corriendo', 'inicio': time.time()}
+    db_save(_ruta_trabajo(tid), trabajo)
 
     def correr():
         from modules.seo_optimizer import run_new_listing
@@ -202,7 +212,7 @@ def lanzar_ia(client, idea: str, precio_esperado: float = 0, competidores: list 
             r = run_new_listing(idea, client, expected_price=precio_esperado or 0,
                                 competitor_products=competidores or None)
             plan = (r or {}).get('optimization_plan') or {}
-            _trabajos[tid].update(estado='listo', resultado={
+            trabajo.update(estado='listo', resultado={
                 'titulos': plan.get('titles') or [],
                 'titulo_recomendado': plan.get('titulo_recomendado') or '',
                 'motivo': plan.get('titulo_recomendado_motivo') or '',
@@ -214,16 +224,24 @@ def lanzar_ia(client, idea: str, precio_esperado: float = 0, competidores: list 
             })
         except Exception as e:
             _logger.exception('[crear] IA')
-            _trabajos[tid].update(estado='error', error=str(e)[:300])
+            trabajo.update(estado='error', error=str(e)[:300])
+        try:
+            db_save(_ruta_trabajo(tid), trabajo)
+        except Exception:
+            _logger.exception('[crear] no pude guardar el resultado de la IA')
 
     threading.Thread(target=correr, daemon=True).start()
     return tid
 
 
 def estado_ia(tid: str) -> dict | None:
-    t = _trabajos.get(tid)
-    if t:
-        t['segundos'] = int(time.time() - t['inicio'])
+    t = db_load(_ruta_trabajo(tid)) if tid else None
+    if not isinstance(t, dict):
+        return None
+    t['segundos'] = int(time.time() - t.get('inicio', time.time()))
+    if t.get('estado') == 'corriendo' and t['segundos'] > IA_MAX_SEG:
+        # El hilo murió (reinicio o actualización del servidor) sin guardar el resultado.
+        t.update(estado='error', error='Se cortó porque el servidor se reinició mientras generaba. Volvé a generar.')
     return t
 
 

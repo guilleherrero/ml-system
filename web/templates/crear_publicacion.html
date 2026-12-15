@@ -453,8 +453,10 @@ function pedirIA() {
 async function lanzarIA() {
   err('');
   const comps = (B.catalogo && B.catalogo.competidores) || [];
-  const r = await post('/crear-publicacion/api/ia', { producto: B.producto, precio: +B.precio || 0, competidores: comps.length ? comps : null });
-  IA_POLL = r.trabajo; B.ia_trabajo = r.trabajo; pintar(); seguirIA();
+  try {
+    const r = await post('/crear-publicacion/api/ia', { producto: B.producto, precio: +B.precio || 0, competidores: comps.length ? comps : null });
+    IA_POLL = r.trabajo; B.ia_trabajo = r.trabajo; pintar(); seguirIA();
+  } catch (e) { err('No se pudo empezar a generar: ' + e.message); }
 }
 async function seguirIA() {
   if (!IA_POLL) return;

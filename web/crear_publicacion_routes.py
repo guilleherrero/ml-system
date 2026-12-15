@@ -165,6 +165,9 @@ def api_ia():
 
 @bp.route('/crear-publicacion/api/ia/<tid>')
 def api_ia_estado(tid):
+    import re
+    if not re.fullmatch(r'[0-9a-f]{12,32}', tid or ''):
+        return jsonify({'ok': False, 'error': 'Corrida inválida.'}), 400
     t = cp.estado_ia(tid)
     if not t:
         return jsonify({'ok': False, 'error': 'Esa corrida ya no existe (¿se reinició el servidor?). Volvé a generar.'}), 404

@@ -188,3 +188,37 @@ def test_ia_descarta_el_titulo_original_y_repetidos():
                       ORIGINAL['title'])
     assert [t['titulo'] for t in r['titulos']] == ['Pack x2 Faja Reductora']
     assert r['descripcion'] == 'Nueva' and r['cambios'] == ['foto', 'color']
+
+
+def test_ia_de_crear_se_guarda_en_la_base_y_no_en_memoria(monkeypatch):
+    """Render corre más de una copia del servidor: la consulta del estado puede
+    caer en otra distinta de la que lanzó la IA. Antes daba "Esa corrida ya no existe"."""
+    import threading
+    import time as _t
+    from modules import seo_optimizer
+    base = {}
+    monkeypatch.setattr(cp, 'db_load', lambda p: base.get(p))
+    monkeypatch.setattr(cp, 'db_save', lambda p, x: base.__setitem__(p, dict(x)))
+    listo = threading.Event()
+
+    def motor(idea, client, **k):
+        listo.wait(2)
+        return {'optimization_plan': {'titles': [{'titulo': 'Faja Reductora'}], 'description': 'desc'}}
+    monkeypatch.setattr(seo_optimizer, 'run_new_listing', motor)
+    tid = cp.lanzar_ia(object(), 'faja')
+    assert base[cp._ruta_trabajo(tid)]['estado'] == 'corriendo'      # ya está en la base, no solo en memoria
+    listo.set()
+    for _ in range(100):
+        if base[cp._ruta_trabajo(tid)]['estado'] != 'corriendo':
+            break
+        _t.sleep(0.02)
+    guardado = base[cp._ruta_trabajo(tid)]
+    assert guardado['estado'] == 'listo' and guardado['resultado']['descripcion'] == 'desc'
+    # otra copia del servidor solo tiene la base: con eso alcanza
+    otro = 'b' * 32
+    base[cp._ruta_trabajo(otro)] = {'estado': 'listo', 'inicio': _t.time(), 'resultado': {'descripcion': 'x'}}
+    assert cp.estado_ia(otro)['resultado']['descripcion'] == 'x'
+    assert cp.estado_ia('c' * 32) is None
+    # si el servidor se reinició a mitad, el trabajo queda "corriendo" para siempre: se avisa
+    base[cp._ruta_trabajo('a' * 32)] = {'estado': 'corriendo', 'inicio': _t.time() - 13 * 60}
+    assert 'se reinició' in cp.estado_ia('a' * 32)['error']
