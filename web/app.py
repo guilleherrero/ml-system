@@ -8360,11 +8360,11 @@ Respondé SOLO con este JSON, sin texto adicional:
 
         ai   = anthropic.Anthropic()
         resp = ai.messages.create(
-            model='claude-opus-4-7',
+            model='claude-sonnet-4-6',
             max_tokens=400,
             messages=[{'role': 'user', 'content': prompt}],
         )
-        _log_token_usage('Evaluar Producto — Dictamen IA', 'claude-opus-4-7', resp.usage.input_tokens, resp.usage.output_tokens)
+        _log_token_usage('Evaluar Producto — Dictamen IA', 'claude-sonnet-4-6', resp.usage.input_tokens, resp.usage.output_tokens)
         import re as _re, json as _json
         raw = next((b.text for b in resp.content if hasattr(b, 'text')), '')
         m   = _re.search(r'\{[\s\S]+\}', raw)
@@ -13800,11 +13800,11 @@ Respondé solo con las secciones indicadas, sin texto adicional."""
 
         ai   = anthropic.Anthropic()
         resp = ai.messages.create(
-            model='claude-opus-4-7',
+            model='claude-sonnet-4-6',
             max_tokens=4000,
             messages=[{'role': 'user', 'content': prompt}],
         )
-        _log_token_usage('Lanzar Producto — Análisis completo', 'claude-opus-4-7', resp.usage.input_tokens, resp.usage.output_tokens)
+        _log_token_usage('Lanzar Producto — Análisis completo', 'claude-sonnet-4-6', resp.usage.input_tokens, resp.usage.output_tokens)
         text = next((b.text for b in resp.content if hasattr(b, 'text')), '')
 
         def _sec(label: str) -> str:
@@ -15897,7 +15897,7 @@ def _job_veredictos_weekly():
 
     Se ejecuta cada lunes a las 06:00 ART. Para cada optimización del
     monitor con ≥7 días Y ≥3 snapshots Y sin veredicto vigente, llama a
-    Claude Opus para emitir un veredicto (ganadora/neutra/perdedora).
+    Claude Sonnet para emitir un veredicto (ganadora/neutra/perdedora).
 
     Hard cap mensual: $30 USD. Si el costo acumulado del mes ya alcanzó
     el cap, el job se auto-pausa (vía JobManager) y deja un audit log.
@@ -16225,7 +16225,7 @@ def _start_scheduler():
                         timezone='America/Argentina/Buenos_Aires'),
             name='Veredicto IA semanal',
             description=('Evalúa optimizaciones aplicadas hace ≥7d con ≥3 snapshots. '
-                         'Genera veredicto ganadora/neutra/perdedora con Claude Opus. '
+                         'Genera veredicto ganadora/neutra/perdedora con Claude Sonnet. '
                          'Hard cap $30/mes con auto-pausa.'),
         )
 

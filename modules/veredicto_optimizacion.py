@@ -3,7 +3,7 @@ Sprint 3.2 — Veredicto IA sobre optimizaciones aplicadas.
 
 Cierra el loop "Hacer → Medir → Aprender": una vez aplicada una optimización en
 ML y transcurridos ≥7 días, este módulo lee el baseline T0 + los snapshots
-diarios capturados, calcula los deltas y le pide a Claude Opus que emita un
+diarios capturados, calcula los deltas y le pide a Claude Sonnet que emita un
 veredicto accionable: ✅ ganadora / 🟡 neutra / ❌ perdedora.
 
 NO toca `modules/seo_optimizer.py`. Solo CONSUME el baseline producido por
@@ -44,7 +44,7 @@ THRESHOLD_DATA_RUIDOSA    = 20.0   # Threshold cuando snapshots<5
 SNAPSHOTS_PARA_THRESHOLD_BAJO = 5
 
 PROMPT_VERSION = "1.0"
-MODELO_DEFAULT = "claude-opus-4-6"
+MODELO_DEFAULT = "claude-sonnet-4-6"
 
 # Token budget (input ~3K, output ~1K → ~$0.10 por veredicto en peor caso)
 MAX_INPUT_TOKENS_OBJETIVO = 3000
@@ -611,7 +611,7 @@ def _persistir_veredicto(data_dir: str, veredicto_dict: dict,
     _persistir_store(data_dir, store)
 
 
-# ── Generación IA (Claude Opus) ──────────────────────────────────────────────
+# ── Generación IA (Claude Sonnet) ──────────────────────────────────────────────
 
 # Costo por modelo en USD por 1M tokens (espejado de web/app.py para no
 # crear dependencia circular con el server)
@@ -820,7 +820,7 @@ def _generar_veredicto_ia(alias: str, item_id: str, titulo_producto: str,
                           baseline: dict, deltas: dict,
                           snapshots_usados: int, threshold: float,
                           applied: list, data_dir: str = "") -> dict:
-    """Genera el veredicto vía Claude Opus. Devuelve el dict completo listo
+    """Genera el veredicto vía Claude Sonnet. Devuelve el dict completo listo
     para persistir, con campo `_debug` rico para calibración futura.
 
     Lanza excepción si la API key no está, si Claude falla o si el JSON es
