@@ -186,6 +186,14 @@ class JobManager:
                 return
 
             started = datetime.now()
+            from core import memoria
+            marca = memoria.empezar(f'tarea {job_id}')
+            try:
+                _correr(started)
+            finally:
+                memoria.terminar(marca)
+
+        def _correr(started):
             last_error: Exception | None = None
 
             for attempt in range(len(_RETRY_BACKOFFS) + 1):  # 1 + N retries

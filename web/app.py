@@ -445,6 +445,32 @@ def _get_request_aliases() -> list[str]:
 
 
 @app.before_request
+def _memoria_inicio():
+    from flask import g
+    from core import memoria
+    memoria.arrancar_vigia()
+    if not request.path.startswith('/static'):
+        g._memoria = memoria.empezar(f'{request.method} {request.path}')
+
+
+@app.teardown_request
+def _memoria_fin(_exc=None):
+    from flask import g
+    from core import memoria
+    if getattr(g, '_memoria', None) is not None:
+        memoria.terminar(g._memoria)
+
+
+@app.route('/api/memoria')
+def api_memoria():
+    """Memoria actual y los máximos registrados (con lo que estaba en curso)."""
+    from core import memoria
+    from core.db_storage import db_load
+    picos = (db_load(memoria.RUTA) or {}).get('picos', [])
+    return jsonify(ok=True, mb_ahora=round(memoria.rss_mb()), picos=picos[-60:])
+
+
+@app.before_request
 def require_login():
     if request.path.startswith('/static'):
         return

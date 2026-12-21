@@ -459,10 +459,12 @@ def costos_faltantes_csv():
 def _correr_importacion(alias_ml, desde, hasta, alias_mp, fuentes):
     """Corre la importación en un thread y libera el flag al terminar."""
     from modules import contabilidad_import as imp
+    from core import memoria
     clave = alias_ml
     try:
-        imp.importar_todo(alias_ml, desde, hasta,
-                          alias_mp=alias_mp, fuentes=fuentes)
+        with memoria.en_curso(f'importación contabilidad {alias_ml}'):
+            imp.importar_todo(alias_ml, desde, hasta,
+                              alias_mp=alias_mp, fuentes=fuentes)
     except Exception:
         pass
     finally:
