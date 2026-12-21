@@ -108,11 +108,13 @@
     </div>
   </div>
   <div class="col-12 col-lg-8">
+    {% set base_vta = resumen.ventas_producto or resumen.totales.ingresos %}
     <div class="row g-3">
       <div class="col-6 col-md-3">
         <div class="app-stat-box ok h-100">
           <div class="num" style="font-size:var(--text-h3)">{{ resumen.totales.ingresos | pesos }}</div>
           <div class="lbl">Ingresos</div>
+          {% if resumen.ventas_producto %}<div class="cont-sub">ventas de producto {{ resumen.ventas_producto | pesos }}</div>{% endif %}
         </div>
       </div>
       <div class="col-6 col-md-3">
@@ -121,21 +123,42 @@
             {{ resumen.totales.costos | pesos }}
           </div>
           <div class="lbl">Costo mercadería{{ ' (no aplicado)' if vista == 'bruto' else '' }}</div>
+          {% if base_vta %}<div class="cont-sub">{{ '%.1f'|format((resumen.totales.costos | abs) / base_vta * 100) }}% de la venta</div>{% endif %}
         </div>
       </div>
       <div class="col-6 col-md-3">
         <div class="app-stat-box crit h-100">
           <div class="num" style="font-size:var(--text-h3)">{{ resumen.totales.gastos | pesos }}</div>
           <div class="lbl">Plataforma y gastos</div>
+          {% if base_vta %}<div class="cont-sub">{{ '%.1f'|format((resumen.totales.gastos | abs) / base_vta * 100) }}% de la venta</div>{% endif %}
         </div>
       </div>
       <div class="col-6 col-md-3">
         <div class="app-stat-box warn h-100">
           <div class="num" style="font-size:var(--text-h3)">{{ resumen.totales.impuestos | pesos }}</div>
           <div class="lbl">Impuestos</div>
+          {% if base_vta %}<div class="cont-sub">{{ '%.1f'|format((resumen.totales.impuestos | abs) / base_vta * 100) }}% de la venta</div>{% endif %}
         </div>
       </div>
     </div>
+    {% if liberado %}
+    <div class="row g-3 mt-0">
+      <div class="col-6 col-md-6">
+        <div class="app-stat-box ok h-100" title="Neto que Mercado Pago pasó a disponible en estas fechas, de ventas de ML (ya sin comisión, envío ni retenciones). Por fecha de liberación, no de venta.">
+          <div class="num" style="font-size:var(--text-h3)">{{ liberado.liberado | pesos }}</div>
+          <div class="lbl">Liberado por ML en el período</div>
+          <div class="cont-sub">{{ liberado.pagos }} cobros · por fecha de liberación</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-6">
+        <div class="app-stat-box h-100" title="Cobros de ventas hasta la fecha 'Hasta' que Mercado Pago todavía no liberó.">
+          <div class="num" style="font-size:var(--text-h3);color:var(--color-neutral-700)">{{ liberado.por_liberar | pesos }}</div>
+          <div class="lbl">Por liberar</div>
+          <div class="cont-sub">Solo cuentas con su Mercado Pago cargado</div>
+        </div>
+      </div>
+    </div>
+    {% endif %}
     {% if resumen.alcance != 'operatoria_ml' and (resumen.totales.personal or resumen.totales.traspasos or resumen.totales.sin_clasificar) %}
     <div class="cont-sub mt-2">
       <i class="bi bi-info-circle"></i> Fuera del resultado —

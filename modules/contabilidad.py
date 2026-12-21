@@ -1388,6 +1388,40 @@ def cuentas_de(session, cuenta_alias: str) -> list:
     return [cuenta_alias] + mp
 
 
+def liberado_ml(desde: date, hasta: date, cuenta_alias: str = None) -> dict:
+    """
+    Plata de ventas de ML que Mercado Pago liberó (pasó a disponible) en el
+    rango, por fecha de liberación del pago, y la que todavía está por
+    liberarse de lo vendido hasta `hasta`. Neto acreditado: ya sin comisión,
+    envío ni retenciones. Solo cuentas con su Mercado Pago importado.
+    """
+    from datetime import timedelta
+    with session_scope() as s:
+        fecha_lib = Movimiento.raw['money_release_date'].as_string()
+        q = (s.query(Movimiento.monto, fecha_lib)
+             .filter(Movimiento.origen == ORIGEN_MP_PAYMENT,
+                     Movimiento.order_id != None,  # noqa: E711
+                     Movimiento.estado == 'approved',
+                     Movimiento.monto > 0,
+                     # ML libera a lo sumo ~30 días después del cobro
+                     Movimiento.fecha >= datetime.combine(desde - timedelta(days=90), datetime.min.time()),
+                     Movimiento.fecha < datetime.combine(hasta + timedelta(days=1), datetime.min.time())))
+        if cuenta_alias:
+            q = q.filter(Movimiento.cuenta_alias.in_(cuentas_de(s, cuenta_alias)))
+        d, h = desde.isoformat(), hasta.isoformat()
+        liberado = por_liberar = Decimal('0')
+        pagos = 0
+        for monto, fecha in q:
+            dia = (fecha or '')[:10]
+            if d <= dia <= h:
+                liberado += monto
+                pagos += 1
+            elif dia > h:
+                por_liberar += monto
+        return {'liberado': float(liberado), 'por_liberar': float(por_liberar),
+                'pagos': pagos}
+
+
 def listar_cuentas() -> list:
     """Cuentas para los filtros: las de ML. Una cuenta de MP asociada a una
     de ML no aparece suelta (va junto con la suya)."""

@@ -264,6 +264,23 @@ ORDEN_CANCELADA = {
 # TESTS
 # ══════════════════════════════════════════════════════════════════════════════
 
+def test_liberado_ml():
+    seccion('Liberado por ML (por fecha de liberación)')
+    with webdb.session_scope() as s:
+        for pid, lib in ((990001, '2026-12-05T10:00:00.000-04:00'),
+                         (990002, '2026-12-20T10:00:00.000-04:00'),
+                         (990003, '2027-01-10T10:00:00.000-04:00')):
+            pago = dict(PAGO_VENTA_ML, id=pid, status='approved',
+                        date_approved='2026-12-01T10:00:00.000-04:00',
+                        money_release_date=lib)
+            cont.upsert_movimiento(s, imp._normalizar_pago_mp(pago, MI_ID, 'CuentaLib'))
+    r = cont.liberado_ml(date(2026, 12, 1), date(2026, 12, 10), 'CuentaLib')
+    check(r['pagos'] == 1 and r['liberado'] == 60200.0,
+          'cuenta solo lo liberado dentro del rango', str(r))
+    check(r['por_liberar'] == 120400.0,
+          'lo que se libera después del rango queda por liberar', str(r))
+
+
 def test_semilla():
     seccion('Plan de rubros')
     res = cont.sembrar_plan()
@@ -1945,6 +1962,7 @@ def main():
     test_publicidad_por_campania()
     test_publicidad_por_consumo()
     test_diagnostico()
+    test_liberado_ml()
     seccion('Estado de resultados del informe')
     r = cont.resumen(date(2026, 11, 1), date(2026, 11, 30), 'CuentaFlex')
     er = cont.estado_resultados(r)

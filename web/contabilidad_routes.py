@@ -154,6 +154,10 @@ def dashboard():
         pass
 
     resumen = cont.resumen(desde, hasta, cuenta, incluir_costos=incluir_costos)
+    try:
+        liberado = cont.liberado_ml(desde, hasta, cuenta)
+    except Exception:
+        liberado = None
     por_cuenta = []
     cuentas = cont.listar_cuentas()
     if len(cuentas) > 1 and not cuenta:
@@ -171,6 +175,7 @@ def dashboard():
     return render_template(
         'contabilidad.html',
         resumen=resumen,
+        liberado=liberado,
         desde=desde.isoformat(),
         hasta=hasta.isoformat(),
         cuenta_sel=cuenta or '',
