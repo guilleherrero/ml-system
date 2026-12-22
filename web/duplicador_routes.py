@@ -46,6 +46,10 @@ def _cargos(alias: str, item_id: str) -> tuple[pm.Cargos, str]:
         row = (s.query(PricingConfig).filter_by(alias=alias, item_id=item_id).first()
                or s.query(PricingConfig).filter_by(alias=alias, item_id=None).first())
         if not row:
+            reales = pm.tasas_reales(alias)
+            if reales:
+                return (pm.Cargos(iibb=reales['iibb'], percepcion_iva=reales['percepcion_iva']),
+                        f"Impuestos reales de la cuenta (lo que ML y MP le cobraron del {reales['periodo']})")
             return pm.Cargos(), 'Valores por defecto del motor (no hay cargos guardados para la cuenta)'
         c = pm.Cargos(iibb=float(row.iibb), percepcion_iva=float(row.percepcion_iva), envio=float(row.envio),
                       umbral_envio=float(row.umbral_envio), envio_bajo_umbral=bool(row.envio_bajo_umbral),

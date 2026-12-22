@@ -78,14 +78,74 @@ def _f(v, d=0.0) -> float:
 # ── Impuestos por venta ──────────────────────────────────────────────────────
 
 _IMP_CACHE = {'t': 0.0, 'v': None}
+_TASAS_REALES: dict = {}   # alias -> (cuando, {'iibb', 'percepcion_iva', 'periodo'} | None)
 
 
-def tasa_impuestos() -> float:
-    """IIBB + percepción de IVA como fracción del precio (0.129 = 12,9%): lo que
-    ML/MP cobran de impuestos por cada venta (retención en el cobro + percepciones
-    de la factura mensual). Sale de la config de cuenta de la Calculadora, así
-    todo el sistema descuenta lo mismo. Sin config, los defaults de Cargos."""
+def tasas_reales(alias: str) -> dict | None:
+    """IIBB y percepción de IVA REALES de la cuenta, en % de lo vendido: lo que
+    ML y MP le cobraron en el último período de facturación cerrado (ventas del
+    11 al 10; ML lo factura el 11). Sigue solo los cambios de régimen (dic 2026:
+    la percepción especial RG 5319 bajó del 7% al 1%) y respeta que cada cuenta
+    tiene su situación (BuyBox, monotributista, no tiene percepción de IVA).
+    None si la cuenta no tiene ventas o facturación importadas en ese período."""
     import time
+    from datetime import date
+    hit = _TASAS_REALES.get(alias)
+    if hit and time.time() - hit[0] < 6 * 3600:
+        return hit[1]
+    res = None
+    try:
+        from modules import contabilidad as cont
+        hoy = date.today()
+        y, m = hoy.year, hoy.month
+        if hoy.day < 12:          # el período que cerró el 10 todavía no se importó
+            y, m = (y - 1, 12) if m == 1 else (y, m - 1)
+        py, pm_ = (y - 1, 12) if m == 1 else (y, m - 1)
+        desde, hasta = date(py, pm_, 11), date(y, m, 10)
+        r = cont.resumen(desde, hasta, alias)
+        ventas = r.get('ventas_producto') or 0
+        rub = {x.get('codigo'): x['total'] for x in r.get('por_rubro', [])}
+        iibb = -rub.get('IIBB', 0) / ventas * 100 if ventas else 0
+        if iibb > 0:
+            res = {'iibb': round(iibb, 2),
+                   'percepcion_iva': round(max(-rub.get('PERCEP', 0), 0) / ventas * 100, 2),
+                   'periodo': f'{desde:%d/%m} al {hasta:%d/%m/%Y}'}
+    except Exception:
+        res = None
+    _TASAS_REALES[alias] = (time.time(), res)
+    return res
+
+
+def _alias_en_curso() -> str | None:
+    """La cuenta del pedido web (ruta, ?alias= o la cuenta elegida arriba); en
+    tareas programadas, la primera cuenta activa."""
+    # ponytail: las tareas programadas usan la tasa de la primera cuenta; pasar
+    # el alias a tasa_impuestos() en cada una si las cuentas difieren mucho.
+    try:
+        from flask import has_request_context, request
+        if has_request_context():
+            a = ((request.view_args or {}).get('alias') or request.args.get('alias')
+                 or request.cookies.get('ml_cuenta'))
+            if a:
+                return a
+        from core.account_manager import AccountManager
+        activas = [a.alias for a in AccountManager().list_accounts() if a.active]
+        return activas[0] if activas else None
+    except Exception:
+        return None
+
+
+def tasa_impuestos(alias: str = None) -> float:
+    """IIBB + percepción de IVA como fracción del precio (0.069 = 6,9%): lo que
+    ML/MP cobran de impuestos por cada venta. Sale de lo que realmente le
+    cobraron a la cuenta (tasas_reales). Si no hay datos, la config de la
+    Calculadora y si no, los defaults de Cargos."""
+    import time
+    if _IMP_CACHE['t'] > 1e17:     # fijada a mano (tests)
+        return _IMP_CACHE['v']
+    reales = tasas_reales(alias or _alias_en_curso() or '')
+    if reales:
+        return (reales['iibb'] + reales['percepcion_iva']) / 100
     if _IMP_CACHE['v'] is not None and time.time() - _IMP_CACHE['t'] < 300:
         return _IMP_CACHE['v']
     c = Cargos()
